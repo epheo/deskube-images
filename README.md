@@ -201,6 +201,83 @@ What bit:
   on SIGTERM, stops the apps and Sunshine first, then the compositor,
   audio and bus, within the pod's 10 seconds.
 
+## Sunshine
+
+`sunshine/` builds Sunshine's RPMs for Fedora 45 and 46 ourselves, from upstream's SRPM with CUDA off.
+`base/pins` still names upstream's RPMs.
+It moves to our release once the build is proven on NVIDIA desktops.
+
+Why our own build:
+
+- Upstream's Fedora RPMs link NVIDIA's CUDA runtime statically, `libcudart_static` and `culibos`.
+- NVIDIA ships those under its CUDA EULA, with no source.
+- Sunshine is GPL-3.0-only: for those RPMs no complete source can exist.
+- Built with CUDA off, every byte of the binary has source we publish, or Fedora does.
+
+What it leaves out: CUDA, and what Sunshine builds on it.
+
+- Zero-copy NVENC: the CUDA build hands the compositor's GPU buffers to NVENC through CUDA.
+- NvFBC, an X11 capture.
+
+So an NVIDIA desktop has two ways to encode, neither run yet:
+
+- NVENC, each frame copied from the GPU to RAM and back: upstream's own fallback when CUDA is off.
+  Sunshine logs "Falling back to GPU -> RAM -> GPU for NVENC".
+  FFmpeg opens the driver's `libcuda.so.1` and `libnvidia-encode.so.1` for it at run time; nothing of NVIDIA's is linked.
+  desk-session asks for `nvenc` on an NVIDIA node, so this is the path it takes.
+- FFmpeg's Vulkan encoder on the driver's Vulkan video, which takes the buffers as they are: `DESKUBE_ENCODER=vulkan`.
+
+AMD and Intel lose nothing: VAAPI and the Vulkan encoder are as upstream builds them.
+
+How it builds:
+
+- `pins`: upstream's SRPM, from the Copr build its RPMs come from, and build-deps' static FFmpeg, which upstream links; each by sha256.
+- `spec.patch`: CUDA off, and no network: what upstream's build fetched comes from the SRPM.
+- `DEPS.tsv`: what upstream's build fetched, each at a commit or as an archive with its sha256; npm's packages by the sha512 in `package-lock.json`.
+- `REMOVED.tsv`: what the source leaves out, and why.
+- `source.sh`: fetches all that and checks every commit and checksum.
+  It refuses an FFmpeg built with nonfree code, nvcc or the CUDA SDK.
+  It writes the deps archive and our SRPM, byte for byte the same on each run.
+- `build.sh`: `source.sh` in a container; then per Fedora release a build root of the spec's BuildRequires, and `rpmbuild --rebuild` with no network.
+- `check.sh`: fails an RPM whose `sunshine` holds nvcc code, the CUDA runtime or NvFBC, or lacks the VAAPI and Vulkan encoders.
+  Upstream's RPMs fail it.
+
+    make sunshine                       # sunshine/out: the SRPM, the deps archive, RPMs for 45 and 46
+    make sunshine SUNSHINE_FEDORA=45    # one release
+    sunshine/check.sh <rpm>             # binutils and rpm2archive
+
+Where the source is: `sunshine/SOURCE.md` says what each file holds and where it comes from.
+The SRPM alone is the whole source: `rpmbuild --rebuild` of it needs Fedora's packages and no network.
+
+CI, `.github/workflows/sunshine.yaml`, runs on pull requests and on main when `sunshine/` changes:
+
+- It builds the source once, then the RPMs for Fedora 45 and 46, each through `check.sh`.
+- It keeps them 14 days as the run's artifacts `sunshine-source`, `sunshine-fc45` and `sunshine-fc46`.
+- Its publish job makes a GitHub release of this repository: the RPMs, the SRPM, `spec.patch`, the deps archive, `SOURCE.md`, `SHA256SUMS`.
+- That job is off. Two steps turn it on and use it:
+  the repository variable `SUNSHINE_PUBLISH` set to `true`,
+  then a tag `sunshine-v<version>-<release>` that names the SRPM's, such as `sunshine-v2026.1128.53041-1.deskube1`.
+
+Result 2026-11-29, Ryzen AI Max+ 395, 32 threads, rootless podman, storage on tmpfs:
+
+- `build.sh source`: about 70 s. The deps archive is 94 MB, the SRPM 263 MB.
+  A second run gave both the same sha256.
+- `build.sh rpm`: under 4 min per release, its build root included, with no network.
+  991 tests passed on Fedora 45 and on 46; `check.sh` passed both RPMs.
+- Upstream's fc45 and fc46 RPMs fail `check.sh`: nvcc code, 3458 strings of the CUDA runtime, NvFBC.
+- Against upstream's fc45 RPM: the same files, the same libraries linked less `ld-linux`, `sunshine` 58.9 MB instead of 60.2 MB.
+
+Our fc45 RPM over the desktop image of main, Radeon 8060S, a Vulkan cube turning, 1920x1080 at 60 fps asked:
+
+    VAAPI    H.264   60.0 fps over 20 s
+    VAAPI    HEVC    60.0 fps over 20 s
+    VAAPI    AV1     60.0 fps over 20 s
+
+- `encoder = vulkan` found no encoder: Fedora's RADV encodes AV1 only, and Sunshine wants H.264 of every encoder. It fell back to VAAPI.
+- It tried NVENC on the way, logged the RAM fallback, and found no `libcuda.so.1`.
+
+Not run: CI, an NVIDIA GPU, the Vulkan encoder, a cluster.
+
 ## Input
 
 Sunshine injects through uinput, and uinput devices are global to the
@@ -388,3 +465,4 @@ alone as the compositor is out: Sunshine cannot capture it.
 
 Apache 2.0, see LICENSE.
 The bridge image holds moonlight-web-stream, which is GPL-3.0-or-later; see its section.
+The base image holds Sunshine, which is GPL-3.0-only; see its section.
