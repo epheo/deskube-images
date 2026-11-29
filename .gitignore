@@ -2,3 +2,5 @@
 hack/ptr/ptr
 # Sunshine admin passwords of containers started by hack/run.sh.
 hack/.rendered/
+# make sunshine writes here.
+sunshine/out/

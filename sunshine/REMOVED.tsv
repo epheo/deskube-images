@@ -1,0 +1,32 @@
+folder	path	why
+libvirtualhid	src/platform/macos/broker/CMakeLists.txt	LizardByte Source-Available License 1.0, no redistribution; not built on Linux
+libvirtualhid	src/platform/macos/broker/Info.plist	LizardByte Source-Available License 1.0, no redistribution; not built on Linux
+libvirtualhid	src/platform/macos/broker/entitlements.plist	LizardByte Source-Available License 1.0, no redistribution; not built on Linux
+libvirtualhid	src/platform/macos/broker/io.hpp	LizardByte Source-Available License 1.0, no redistribution; not built on Linux
+libvirtualhid	src/platform/macos/broker/libvirtualhid_macos_broker.cpp	LizardByte Source-Available License 1.0, no redistribution; not built on Linux
+libvirtualhid	src/platform/macos/broker/license_cli.cpp	LizardByte Source-Available License 1.0, no redistribution; not built on Linux
+libvirtualhid	src/platform/macos/broker/license_manager.hpp	LizardByte Source-Available License 1.0, no redistribution; not built on Linux
+libvirtualhid	src/platform/macos/broker/license_manager.mm	LizardByte Source-Available License 1.0, no redistribution; not built on Linux
+libvirtualhid	src/platform/macos/broker/protocol.hpp	LizardByte Source-Available License 1.0, no redistribution; not built on Linux
+libvirtualhid	src/platform/shared/lvh_broker_license_policy.hpp	LizardByte Source-Available License 1.0, no redistribution; not built on Linux
+libvirtualhid	src/platform/windows/broker/CMakeLists.txt	LizardByte Source-Available License 1.0, no redistribution; not built on Linux
+libvirtualhid	src/platform/windows/broker/broker_request_validation.hpp	LizardByte Source-Available License 1.0, no redistribution; not built on Linux
+libvirtualhid	src/platform/windows/broker/libvirtualhid_broker.cpp	LizardByte Source-Available License 1.0, no redistribution; not built on Linux
+libvirtualhid	src/platform/windows/broker/xbox_360_software_device.cpp	LizardByte Source-Available License 1.0, no redistribution; not built on Linux
+libvirtualhid	src/platform/windows/broker/xbox_360_software_device.hpp	LizardByte Source-Available License 1.0, no redistribution; not built on Linux
+libvirtualhid	src/platform/windows/driver/CMakeLists.txt	LizardByte Source-Available License 1.0, no redistribution; not built on Linux
+libvirtualhid	src/platform/windows/driver/libvirtualhid.inf.in	LizardByte Source-Available License 1.0, no redistribution; not built on Linux
+libvirtualhid	src/platform/windows/driver/libvirtualhid_driver_setup.cpp	LizardByte Source-Available License 1.0, no redistribution; not built on Linux
+libvirtualhid	src/platform/windows/driver/libvirtualhid_umdf.cpp	LizardByte Source-Available License 1.0, no redistribution; not built on Linux
+libvirtualhid	src/platform/windows/driver/libvirtualhid_xbox360_umdf.cpp	LizardByte Source-Available License 1.0, no redistribution; not built on Linux
+libvirtualhid	src/platform/windows/driver/rotating_trace_log.cpp	LizardByte Source-Available License 1.0, no redistribution; not built on Linux
+libvirtualhid	src/platform/windows/driver/rotating_trace_log.hpp	LizardByte Source-Available License 1.0, no redistribution; not built on Linux
+libvirtualhid	src/platform/windows/driver/unique_win32_handle.hpp	LizardByte Source-Available License 1.0, no redistribution; not built on Linux
+libvirtualhid	src/platform/windows/shared/keyboard_protocol.hpp	LizardByte Source-Available License 1.0, no redistribution; not built on Linux
+libvirtualhid	src/platform/windows/shared/lvh_windows_broker_config.hpp	LizardByte Source-Available License 1.0, no redistribution; not built on Linux
+libvirtualhid	src/platform/windows/shared/lvh_windows_github_actions_evaluation.hpp	LizardByte Source-Available License 1.0, no redistribution; not built on Linux
+libvirtualhid	src/platform/windows/shared/mouse_protocol.hpp	LizardByte Source-Available License 1.0, no redistribution; not built on Linux
+libvirtualhid	src/platform/windows/shared/vhf_input_report_queue.hpp	LizardByte Source-Available License 1.0, no redistribution; not built on Linux
+libvirtualhid	src/platform/windows/shared/vhf_report_response.hpp	LizardByte Source-Available License 1.0, no redistribution; not built on Linux
+libvirtualhid	tests/unit/test_windows_vhf_input_report_queue.cpp	LizardByte Source-Available License 1.0, no redistribution; not built on Linux
+build-deps/third-party/FFmpeg/AMF	Thirdparty/	prebuilt Windows binaries, 1.9 GB; build-deps takes only amf/public/include

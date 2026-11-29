@@ -1,0 +1,409 @@
+--- a/Sunshine.spec
++++ b/Sunshine.spec
+@@ -15,13 +15,19 @@
+ %endif
+ %endif
+ 
++# DeskuBe: built with no CUDA, so complete source exists for the binary,
++# and with no network: Source1 holds all the build used to fetch.
++%global build_deps_tag v2026.1017.131201
++
+ Name: Sunshine
+ Version: %{build_version}
+-Release: 1%{?dist}
++Release: 1.deskube1%{?dist}
+ Summary: Self-hosted game stream host for Moonlight.
+ License: GPLv3-only
+ URL: https://github.com/SunshineStream/Sunshine
+ Source0: tarball.tar.gz
++Source1: Sunshine-%{version}-deps-source.tar.gz
++Source2: https://github.com/LizardByte/build-deps/releases/download/%{build_deps_tag}/Linux-x86_64-ffmpeg.tar.gz
+ 
+ # Common BuildRequires
+ BuildRequires: cmake >= 3.25.0
+@@ -44,7 +50,6 @@
+ BuildRequires: pipewire-devel
+ BuildRequires: rpm-build
+ BuildRequires: systemd-rpm-macros
+-BuildRequires: wget
+ BuildRequires: which
+ 
+ %if 0%{?fedora}
+@@ -56,24 +61,20 @@
+ %if 0%{fedora} > 43
+ BuildRequires: boost-devel >= 1.89.0
+ BuildRequires: boost-static >= 1.89.0
+-# needed for npm from nvm
+-BuildRequires: libatomic
+ %endif
+ BuildRequires: xz
+ BuildRequires: libgudev
+ BuildRequires: mesa-libGL-devel
+ BuildRequires: mesa-libgbm-devel
+ BuildRequires: miniupnpc-devel
+-%if 0%{?fedora} < 44
+ BuildRequires: nodejs-npm
+-%endif
+ BuildRequires: numactl-devel
+ BuildRequires: opus-devel
+ BuildRequires: pulseaudio-libs-devel
++BuildRequires: python3-jinja2
+ BuildRequires: qt6-qtbase-devel
+ BuildRequires: qt6-qtsvg-devel
+ BuildRequires: systemd-udev
+-BuildRequires: uv
+ %{?sysusers_requires_compat}
+ # for unit tests
+ BuildRequires: ImageMagick
+@@ -106,26 +107,20 @@
+ %endif
+ 
+ # Conditional BuildRequires for cuda-gcc based on distribution version
++# DeskuBe: no CUDA; the compiler stays upstream's.
+ %if 0%{?fedora}
+ %if 0%{?fedora} <= 41
+ BuildRequires: gcc13
+ BuildRequires: gcc13-c++
+ %global gcc_version 13
+-%global cuda_version 12.9.1
+ %elif 0%{?fedora} >= 42 && 0%{?fedora} <= 43
+ BuildRequires: gcc14
+ BuildRequires: gcc14-c++
+ %global gcc_version 14
+-%global cuda_version 12.9.1
+ %elif 0%{?fedora} >= 44
+ BuildRequires: gcc15
+ BuildRequires: gcc15-c++
+ %global gcc_version 15
+-%global cuda_version 13.5.0
+-%global cuda_redist_compiler_version 13.5.37
+-%global cuda_redist_cccl_version 13.3.5.0.6
+-%global cuda_redist_culibos_version 13.5.25
+-%global cuda_use_redistributables 1
+ %endif
+ %endif
+ 
+@@ -133,15 +128,8 @@
+ BuildRequires: gcc15
+ BuildRequires: gcc15-c++
+ %global gcc_version 15
+-%global cuda_version 13.5.0
+-%global cuda_redist_compiler_version 13.5.37
+-%global cuda_redist_cccl_version 13.3.5.0.6
+-%global cuda_redist_culibos_version 13.5.25
+-%global cuda_use_redistributables 1
+ %endif
+ 
+-%global cuda_dir %{_builddir}/cuda
+-
+ # Common runtime requirements
+ Requires: miniupnpc >= 2.2.4
+ Requires: which >= 2.21
+@@ -193,15 +181,15 @@
+ # list directory
+ ls -a %{_builddir}/Sunshine
+ 
++mkdir -p %{_builddir}/deps %{_builddir}/ffmpeg %{_builddir}/json
++tar -xzf %{SOURCE1} -C %{_builddir}/deps --strip-components=1
++tar -xzf %{SOURCE2} -C %{_builddir}/ffmpeg
++tar -xJf %{_builddir}/deps/nlohmann-json-3.11.3/json.tar.xz -C %{_builddir}/json --strip-components=1
++
+ %build
+ # exit on error
+ set -e
+ 
+-# Detect the architecture and Fedora version
+-architecture=$(uname -m)
+-
+-cuda_supported_architectures=("x86_64" "aarch64")
+-
+ # prepare CMAKE args
+ cmake_args=(
+   "-B=%{_builddir}/Sunshine/build"
+@@ -213,20 +201,36 @@
+   "-DCMAKE_INSTALL_PREFIX=%{_prefix}"
+   "-DSUNSHINE_ASSETS_DIR=%{_datadir}/sunshine"
+   "-DSUNSHINE_EXECUTABLE_PATH=%{_bindir}/sunshine"
++  "-DSUNSHINE_ENABLE_CUDA=OFF"
+   "-DSUNSHINE_ENABLE_DRM=ON"
+   "-DSUNSHINE_ENABLE_KWIN=ON"
+   "-DSUNSHINE_ENABLE_PORTAL=ON"
++  "-DSUNSHINE_ENABLE_VAAPI=ON"
++  "-DSUNSHINE_ENABLE_VULKAN=ON"
+   "-DSUNSHINE_ENABLE_WAYLAND=ON"
+   "-DSUNSHINE_ENABLE_X11=ON"
+-  "-DSUNSHINE_PUBLISHER_NAME=LizardByte"
+-  "-DSUNSHINE_PUBLISHER_WEBSITE=https://app.lizardbyte.dev"
+-  "-DSUNSHINE_PUBLISHER_ISSUE_URL=https://app.lizardbyte.dev/support"
++  "-DSUNSHINE_PUBLISHER_NAME=DeskuBe"
++  "-DSUNSHINE_PUBLISHER_WEBSITE=https://github.com/epheo/deskube-images"
++  "-DSUNSHINE_PUBLISHER_ISSUE_URL=https://github.com/epheo/deskube-images/issues"
++  # Any fetch not given a source below fails instead of downloading.
++  "-DFETCHCONTENT_FULLY_DISCONNECTED=ON"
++  "-DCPM_glad_SOURCE=%{_builddir}/deps/glad"
++  "-DCPM_libdisplaydevice_SOURCE=%{_builddir}/deps/libdisplaydevice"
++  "-DCPM_libvirtualhid_SOURCE=%{_builddir}/deps/libvirtualhid"
++  "-DCPM_moonlight-common-c_SOURCE=%{_builddir}/deps/moonlight-common-c"
++  "-DCPM_plasma_wayland_protocols_SOURCE=%{_builddir}/deps/plasma-wayland-protocols"
++  "-DCPM_simple_web_server_SOURCE=%{_builddir}/deps/simple-web-server"
++  "-DCPM_tray_SOURCE=%{_builddir}/deps/tray"
++  "-DCPM_wayland_protocols_SOURCE=%{_builddir}/deps/wayland-protocols"
++  "-DCPM_wlr_protocols_SOURCE=%{_builddir}/deps/wlr-protocols"
++  "-DFETCHCONTENT_SOURCE_DIR_JSON=%{_builddir}/json"
++  "-DFFMPEG_PREPARED_BINARIES=%{_builddir}/ffmpeg/ffmpeg"
+ )
+ 
+ %if 0%{?fedora}
+-# uv installs Python and glad's Python dependencies into .venv before CMake runs.
++# DeskuBe: Fedora's Python and Jinja2 run glad's generator; uv would download them.
+ cmake_args+=("-DGLAD_SKIP_PIP_INSTALL=ON")
+-cmake_args+=("-DPython_EXECUTABLE=%{_builddir}/Sunshine/.venv/bin/python")
++cmake_args+=("-DPython_EXECUTABLE=/usr/bin/python3")
+ %endif
+ 
+ %if 0%{?suse_version}
+@@ -238,189 +242,10 @@
+ export CC=gcc-%{gcc_version}
+ export CXX=g++-%{gcc_version}
+ 
+-%if 0%{?cuda_use_redistributables}
+-function install_cuda_from_redistributables() {
+-  local cuda_redist_arch="linux-x86_64"
+-  local cuda_target_arch="x86_64-linux"
+-  if [ "$architecture" == "aarch64" ]; then
+-    cuda_redist_arch="linux-sbsa"
+-    cuda_target_arch="sbsa-linux"
+-  fi
+-
+-  local cuda_target_dir="%{cuda_dir}/targets/${cuda_target_arch}"
+-  mkdir -p "%{cuda_dir}" "${cuda_target_dir}"
+-
+-  # NVIDIA's monolithic runfile installer requires libxml2.so.2, which current
+-  # distributions no longer provide. Use the official redistributable archives
+-  # for CUDA 13 builds so they share one installer-independent CUDA setup.
+-  local cuda_components=(
+-    "cuda_nvcc:%{cuda_redist_compiler_version}:root"
+-    "libnvvm:%{cuda_redist_compiler_version}:root"
+-    "cccl:%{cuda_redist_cccl_version}:target"
+-    "cuda_crt:%{cuda_redist_compiler_version}:target"
+-    "cuda_cudart:%{cuda_redist_compiler_version}:target"
+-    "cuda_culibos:%{cuda_redist_culibos_version}:target"
+-    "libnvptxcompiler:%{cuda_redist_compiler_version}:target"
+-  )
+-
+-  local component_data
+-  for component_data in "${cuda_components[@]}"; do
+-    local component_name
+-    local component_version
+-    local component_destination
+-    IFS=: read -r component_name component_version component_destination <<< "${component_data}"
+-
+-    local archive="${component_name}-${cuda_redist_arch}-${component_version}-archive.tar.xz"
+-    local url="https://developer.download.nvidia.com/compute/cuda/redist/${component_name}/${cuda_redist_arch}/${archive}"
+-    local extract_dir="${cuda_target_dir}"
+-    if [ "${component_destination}" == "root" ]; then
+-      extract_dir="%{cuda_dir}"
+-    fi
+-
+-    echo "cuda component url: ${url}"
+-    wget \
+-      "${url}" \
+-      --progress=bar:force:noscroll \
+-      --retry-connrefused \
+-      --tries=3 \
+-      -q -O "%{_builddir}/${archive}"
+-    tar -xJf "%{_builddir}/${archive}" \
+-      --directory="${extract_dir}" \
+-      --strip-components=1
+-    rm "%{_builddir}/${archive}"
+-  done
+-
+-  # nvcc expects this header in its target-specific include directory.
+-  mv "%{cuda_dir}/include/fatbinary_section.h" "${cuda_target_dir}/include/"
+-}
+-%endif
+-
+-# CUDA 12.9.1 bundled NVVM and CRT with NVCC, and culibos with cudart.
+-# Names, versions, and checksums: NVIDIA's redistrib_12.9.1.json manifest.
+-function install_cuda_12_from_redistributables() (
+-  set -e
+-  local cuda_redist_arch cuda_target_arch nvcc_sha cudart_sha cccl_sha
+-  case "$architecture" in
+-    x86_64)
+-      cuda_redist_arch="linux-x86_64"
+-      cuda_target_arch="x86_64-linux"
+-      nvcc_sha="7a1a5b652e5ef85c82b721d10672fc9a2dbaab44e9bd3c65a69517bf53998c35"
+-      cudart_sha="1f6ad42d4f530b24bfa35894ccf6b7209d2354f59101fd62ec4a6192a184ce99"
+-      cccl_sha="8b1a5095669e94f2f9afd7715533314d418179e9452be61e2fde4c82a3e542aa"
+-      ;;
+-    aarch64)
+-      cuda_redist_arch="linux-sbsa"
+-      cuda_target_arch="sbsa-linux"
+-      nvcc_sha="0aa1fce92dbae76c059c27eefb9d0ffb58e1291151e44ff7c7f1fc2dd9376c0d"
+-      cudart_sha="8b422a3b2cb8452cb678181b0bf9d7aa7342df168b5319c5488ae3b8514101fc"
+-      cccl_sha="8c3da24801b500f1d9217d191bb4b63e5d2096c8e7d0b7695e876853180ba82f"
+-      ;;
+-    *)
+-      return 1
+-      ;;
+-  esac
+-
+-  local staging
+-  staging="$(mktemp -d "%{_builddir}/cuda.XXXXXX")"
+-  trap 'rm -rf "$staging"' EXIT
+-  local root_dir="${staging}/toolkit"
+-  local target_dir="${root_dir}/targets/${cuda_target_arch}"
+-  mkdir -p "${target_dir}" "${root_dir}/licenses"
+-
+-  local components=(
+-    "cuda_nvcc:12.9.86:${nvcc_sha}:root"
+-    "cuda_cudart:12.9.79:${cudart_sha}:target"
+-    "cuda_cccl:12.9.27:${cccl_sha}:target"
+-  )
+-  local component
+-  for component in "${components[@]}"; do
+-    local name version checksum destination
+-    IFS=: read -r name version checksum destination <<< "${component}"
+-    local archive="${name}-${cuda_redist_arch}-${version}-archive.tar.xz"
+-    local url="https://developer.download.nvidia.com/compute/cuda/redist/${name}/${cuda_redist_arch}/${archive}"
+-    local extract_dir="${target_dir}"
+-    if [[ "${destination}" == root ]]; then
+-      extract_dir="${root_dir}"
+-    fi
+-
+-    echo "cuda component url: ${url}"
+-    wget "${url}" --progress=bar:force:noscroll --retry-connrefused --tries=3 \
+-      -q -O "${staging}/${archive}"
+-    sha256sum --check --strict <<< "${checksum}  ${staging}/${archive}"
+-    tar -xJf "${staging}/${archive}" --directory="${extract_dir}" --strip-components=1
+-    mv "${extract_dir}/LICENSE" "${root_dir}/licenses/${name}.txt"
+-    rm "${staging}/${archive}"
+-  done
+-
+-  # NVCC 12 ships its CRT headers at the archive root but looks under the target.
+-  cp -a "${root_dir}/include/." "${target_dir}/include/"
+-  mv -T "${root_dir}" "%{cuda_dir}"
+-)
+-
+-function install_cuda() {
+-  # check if we need to install cuda
+-  if [ -f "%{cuda_dir}/bin/nvcc" ]; then
+-    echo "cuda already installed"
+-    return
+-  fi
+-
+-%if 0%{?cuda_use_redistributables}
+-  install_cuda_from_redistributables
+-%else
+-  install_cuda_12_from_redistributables
+-%endif
+-
+-  # CUDA 12 needs the glibc 2.41 exception-specifier workaround. CUDA 13.5 already supplies it.
+-  if [[ "%{cuda_version}" == 12.* ]]; then
+-    patch -p2 \
+-      --backup \
+-      --directory="%{cuda_dir}" \
+-      --verbose \
+-      < "%{_builddir}/Sunshine/packaging/linux/patches/${architecture}/cuda-12-math_functions.patch"
+-  fi
+-}
+-
+-if [ -n "%{cuda_version}" ] && [[ " ${cuda_supported_architectures[@]} " =~ " ${architecture} " ]]; then
+-  install_cuda
+-  cmake_args+=("-DSUNSHINE_ENABLE_CUDA=ON")
+-  cmake_args+=("-DCMAKE_CUDA_COMPILER:PATH=%{cuda_dir}/bin/nvcc")
+-  cmake_args+=("-DCMAKE_CUDA_HOST_COMPILER=gcc-%{gcc_version}")
+-else
+-  cmake_args+=("-DSUNSHINE_ENABLE_CUDA=OFF")
+-fi
+-
+-# Install and setup NVM for Fedora 44+
+-%if 0%{?fedora} > 43
+-echo "Installing NVM for Fedora 44+..."
+-export HOME=${HOME:-/builddir}
+-export NVM_DIR="$HOME/.nvm"
+-
+-# Install NVM
+-if [ ! -d "$NVM_DIR" ]; then
+-  wget -qO- https://raw.githubusercontent.com/nvm-sh/nvm/master/install.sh | bash
+-fi
+-
+-# Load NVM
+-export NVM_DIR="$HOME/.nvm"
+-[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
+-
+-# Install and use Node.js
+-nvm install node
+-nvm use node
+-
+-echo "Node.js version: $(node --version)"
+-echo "npm version: $(npm --version)"
+-echo "npm location: $(which npm)"
+-echo "node location: $(which node)"
+-
+-# Add npm and node path to cmake args
+-NPM_PATH=$(which npm)
+-NODE_PATH=$(which node)
+-cmake_args+=("-DNPM=${NPM_PATH}")
+-
+-# Add node bin directory to PATH for make
+-export PATH="$(dirname ${NODE_PATH}):${PATH}"
+-%endif
++# DeskuBe: Fedora's Node.js, not nvm's, and npm takes Source1's registry
++# tarballs only. Not NPM_OFFLINE: it hands npm both flags as one argument.
++export npm_config_cache=%{_builddir}/npm-cache npm_config_offline=true
++find %{_builddir}/deps/npm -name '*.tgz' -print0 | sort -z | xargs -0 npm cache add
+ 
+ # setup the version
+ export BRANCH=%{branch}
+@@ -429,14 +254,6 @@
+ 
+ # cmake
+ cd %{_builddir}/Sunshine
+-%if 0%{?fedora}
+-uv python install %{sunshine_python_version}
+-uv sync \
+-  --locked \
+-  --only-group glad \
+-  --python %{sunshine_python_version} \
+-  --no-install-project
+-%endif
+ echo "cmake args:"
+ echo "${cmake_args[@]}"
+ cmake "${cmake_args[@]}"
+@@ -444,29 +261,19 @@
+ 
+ %check
+ # validate the metainfo file
+-appstreamcli validate %{buildroot}%{_metainfodir}/*.metainfo.xml
++# DeskuBe: --no-net, the build has no network.
++appstreamcli validate --no-net %{buildroot}%{_metainfodir}/*.metainfo.xml
+ appstream-util validate --nonet %{buildroot}%{_metainfodir}/*.metainfo.xml
+ desktop-file-validate %{buildroot}%{_datadir}/applications/*.desktop
+ 
+ # run tests
+ cd %{_builddir}/Sunshine/build
+-xvfb-run ./tests/test_sunshine
++# DeskuBe: but those that download from httpbin.org.
++xvfb-run ./tests/test_sunshine '--gtest_filter=-DownloadFileTests/*'
+ 
+ %install
+-# Load NVM for Fedora 44+ so npm is available during make install
+-%if 0%{?fedora} > 43
+-export HOME=${HOME:-/builddir}
+-export NVM_DIR="$HOME/.nvm"
+-[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
+-nvm use node
+-
+-# Add node bin directory to PATH for make install
+-NODE_PATH=$(which node)
+-export PATH="$(dirname ${NODE_PATH}):${PATH}"
+-
+-echo "Node.js version: $(node --version)"
+-echo "npm version: $(npm --version)"
+-%endif
++# make install builds the web UI again.
++export npm_config_cache=%{_builddir}/npm-cache npm_config_offline=true
+ 
+ cd %{_builddir}/Sunshine/build
+ %make_install

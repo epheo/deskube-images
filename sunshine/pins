@@ -1,0 +1,7 @@
+# sha256 and URL of each file the Sunshine build takes as it is.
+# The sources it used to fetch are in DEPS.tsv; Fedora brings the rest.
+# Upstream's SRPM, from the Copr build its Fedora RPMs come from.
+fc81d84d4eb1ee68fa505542006b980ce7df1e8ddb6c627685fc19d8b5e1c3d0 https://download.copr.fedorainfracloud.org/results/lizardbyte/beta/srpm-builds/11402595/Sunshine-2026.1128.53041-1.src.rpm
+# build-deps' static FFmpeg, the one upstream links. Its source is the
+# build-deps rows of DEPS.tsv; source.sh refuses it if it holds nonfree code.
+b2de5119cb0ab89cb6038acb75299b213f97a0c79d34557068add639511f8815 https://github.com/LizardByte/build-deps/releases/download/v2026.1017.131201/Linux-x86_64-ffmpeg.tar.gz

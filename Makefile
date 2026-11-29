@@ -15,6 +15,10 @@ MOONLIGHT_CLI_IMG ?= moonlight-cli
 APPS = brave alacritty evolution bench
 # CI adds labels here, such as the source repository ghcr links a package to.
 BUILD_FLAGS ?=
+# Sunshine's RPMs and their source, about 400 MB. Each release builds in an image of 3 GB.
+SUNSHINE_OUT ?= sunshine/out
+# The releases base/pins covers.
+SUNSHINE_FEDORA ?= 45 46
 SHELLCHECK_IMG ?= docker.io/koalaman/shellcheck:v0.11.0
 HADOLINT_IMG ?= docker.io/hadolint/hadolint:v2.15.1
 ACTIONLINT_IMG ?= docker.io/rhysd/actionlint:1.7.12
@@ -54,6 +58,11 @@ bridge-source: ## Build the image that holds the bridge's source in one archive.
 .PHONY: moonlight-cli
 moonlight-cli: ## Build the headless Moonlight client hack/e2e.sh streams with.
 	$(CONTAINER_TOOL) build $(BUILD_FLAGS) -t $(MOONLIGHT_CLI_IMG) moonlight-cli
+
+.PHONY: sunshine
+sunshine: ## Build Sunshine with no CUDA, its RPMs and their source, into SUNSHINE_OUT.
+	CONTAINER_TOOL="$(CONTAINER_TOOL)" sunshine/build.sh source $(SUNSHINE_OUT)
+	CONTAINER_TOOL="$(CONTAINER_TOOL)" sunshine/build.sh rpm $(SUNSHINE_OUT) $(SUNSHINE_FEDORA)
 
 .PHONY: lint
 lint: ## Lint the shell scripts, the Containerfiles and the CI workflow.
