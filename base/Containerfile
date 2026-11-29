@@ -43,6 +43,10 @@ RUN REL=$(rpm -E %fedora); mkdir /tmp/rpms && cd /tmp/rpms \
       procps-ng iproute libcap shadow-utils tini grim glibc-langpack-en \
       xdg-desktop-portal xdg-desktop-portal-wlr \
       ./Sunshine-*.rpm \
+    && sun=$(grep "^$REL .*/Sunshine-" /tmp/pins | awk '{print $3}') \
+    && mkdir -p /usr/share/licenses/Sunshine \
+    && printf 'Sunshine %s, GPL-3.0-only.\nThe binary and its complete source: the SRPM it was built from, and the\ndependencies its build fetched, listed in SOURCE.md there:\n%s\n' \
+         "$(rpm -q --qf '%{VERSION}' Sunshine)" "${sun%/*}" > /usr/share/licenses/Sunshine/SOURCE \
     && dnf clean all && rm -rf /tmp/rpms /tmp/pins
 
 # Packages grant file capabilities (Sunshine CAP_SYS_ADMIN for KMS, sway
