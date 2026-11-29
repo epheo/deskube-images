@@ -1,0 +1,98 @@
+name: sunshine
+
+# Sunshine with no CUDA, from upstream's SRPM, built with no network.
+# See sunshine/SOURCE.md.
+on:
+  push:
+    branches: [main]
+    paths: ["sunshine/**", ".github/workflows/sunshine.yaml"]
+    # A release, by the publish job. GitHub ignores the paths for tags.
+    tags: ["sunshine-v*"]
+  pull_request:
+    paths: ["sunshine/**", ".github/workflows/sunshine.yaml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    # Unlike the default shell, this one sets pipefail.
+    shell: bash
+
+jobs:
+  # One source for every Fedora release: the SRPM and the deps archive.
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: sunshine/build.sh source "$RUNNER_TEMP/sunshine"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sunshine-source
+          path: ${{ runner.temp }}/sunshine/
+          compression-level: 0
+          retention-days: 14
+
+  rpm:
+    needs: source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        # The releases base/pins covers.
+        fedora: [45, 46]
+    steps:
+      - uses: actions/checkout@v4
+      # The runner's free disk does not hold the build root and its build.
+      - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+      - uses: actions/download-artifact@v4
+        with:
+          name: sunshine-source
+          path: ${{ runner.temp }}/sunshine
+      # With no network, and check.sh fails an RPM that holds CUDA or
+      # lost its VAAPI or Vulkan encoders.
+      - run: sunshine/build.sh rpm "$RUNNER_TEMP/sunshine" ${{ matrix.fedora }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sunshine-fc${{ matrix.fedora }}
+          path: ${{ runner.temp }}/sunshine/Sunshine-*.fc${{ matrix.fedora }}.x86_64.rpm
+          compression-level: 0
+          retention-days: 14
+
+  # Off until the repository variable SUNSHINE_PUBLISH is true. Then a
+  # tag sunshine-v<version>-<release> of the SRPM makes a release of
+  # what this run built, its source beside it: Sunshine is GPL.
+  publish:
+    needs: rpm
+    if: vars.SUNSHINE_PUBLISH == 'true' && startsWith(github.ref, 'refs/tags/sunshine-v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd release
+          srpm=$(echo Sunshine-*.src.rpm)
+          vr=${srpm#Sunshine-}
+          vr=${vr%.src.rpm}
+          [ "$GITHUB_REF_NAME" = "sunshine-v$vr" ] || { echo "the SRPM is $srpm: the tag must be sunshine-v$vr" >&2; exit 1; }
+          # The patched spec is in the SRPM.
+          rm Sunshine.spec
+          sha256sum -- * > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Sunshine $vr, no CUDA" \
+            --notes "Sunshine built from upstream's SRPM with CUDA off and no network. SOURCE.md says what each file is and how to rebuild." \
+            -- *
