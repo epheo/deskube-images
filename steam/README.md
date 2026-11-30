@@ -63,6 +63,9 @@ moves, hot plugged, on 2026-10-05.
   mounts a fresh /proc, and the kernel refuses that while parts of the
   outer /proc are hidden. Nested user namespaces work without it. On a
   cluster the operator provides it through `spec.nestedSandboxes`.
+- Nested user namespaces, for Steam's runtime containers. The image
+  declares `nestedSandboxes`: without it the session stops at start,
+  and the operator says why. See What an image needs in the README.
 - The GPU's primary node next to the render node. gamescope's Wayland
   backend refuses to start when the Vulkan device reports no primary
   node. Nothing opens it; it only has to exist.
