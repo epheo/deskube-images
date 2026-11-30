@@ -14,9 +14,12 @@ cd "$(dirname "$0")"
 NAME=dkb-${1:-windows}
 IMAGE=${IMAGE:-ghcr.io/epheo/deskube-brave:${TAG:-main}}
 DESKTOP=${DESKTOP:-ghcr.io/epheo/deskube-desktop:${TAG:-main}}
-# What OpenShift's restricted-v2 gives a container, as in clipboard-e2e.sh.
+# What OpenShift's restricted-v2 gives a container, as in clipboard-e2e.sh,
+# but for CAP_SYS_CHROOT. Brave's sandbox chroots, and podman's seccomp
+# filter refuses chroot to a container without it: the zygote dies and
+# Brave aborts. UID 12345 holds no capability either way.
 DESK_UID=12345
-RESTRICTED=(--user "$DESK_UID:0" --cap-drop ALL --security-opt no-new-privileges --security-opt label=disable)
+RESTRICTED=(--user "$DESK_UID:0" --cap-drop ALL --cap-add SYS_CHROOT --security-opt no-new-privileges --security-opt label=disable)
 PROFILE=/home/desk/.config/BraveSoftware/Brave-Browser/Default
 # What Sunshine passes the apps it starts.
 # shellcheck disable=SC2016 # expanded in the container

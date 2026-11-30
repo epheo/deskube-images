@@ -88,7 +88,8 @@ Brave's policies, in `/etc/brave/policies/managed/deskube.json`:
 - `RestoreOnStartup` 5: Brave starts on a new tab page, after a restart too, whatever its settings say.
 - `brave://policy` lists both; Brave's menu says the browser is managed.
 
-`hack/windows-e2e.sh` runs Brave as an arbitrary UID in group 0, its home on a volume, with no GPU:
+`hack/windows-e2e.sh` runs Brave as an arbitrary UID in group 0, its home on a volume, with no GPU.
+Its container keeps CAP_SYS_CHROOT, which podman's seccomp filter needs to let Brave's sandbox chroot. It checks:
 
 - One window: no title.
 - A second window: two tabs with titles. A middle click on the second's title leaves the first.
@@ -106,6 +107,7 @@ What each needs on a cluster:
 
 - Brave: `spec.nestedSandboxes: true`, which the image declares, see What an image needs.
   Without user namespaces it aborts at start and the stream stays black.
+  Its sandbox also chroots: a seccomp filter that refuses chroot aborts it the same way, with "Failed to receive hello message from zygote".
   It gets no `--no-sandbox` from this image.
 - Evolution: nothing more.
   Without `nestedSandboxes` WebKit turns its own sandbox off, and HTML mail renders outside one.
