@@ -243,6 +243,21 @@ watch_clients() {
 SHIM=/usr/lib64/libdeskube-uinput.so
 [ "${DESKUBE_INPUT:-shim}" = shim ] && [ -f "$SHIM" ] || SHIM=""
 
+# The door moves text in and out of this session's clipboard through the
+# agent's port. Started only when the operator says on, which is when its
+# NetworkPolicy admits doors. Unset, off (a provider's data-loss rule) or
+# a value not known: not started at all.
+case ${DESKUBE_CLIPBOARD:-off} in
+  on)
+    while kill -0 "$SWAY_PID" 2> /dev/null; do
+      deskube-clipboard
+      echo "desk-session: the clipboard agent exited with $?, starting it again"
+      sleep 1
+    done & ;;
+  off) ;;
+  *) echo "desk-session: DESKUBE_CLIPBOARD=$DESKUBE_CLIPBOARD is not on or off, the clipboard agent stays off" ;;
+esac
+
 # Sunshine is not the session. When it hangs or dies, the desktop and
 # what runs in it stay, and Sunshine is started again. It is killed when
 # it does not open its port: that is how a stuck capture shows.

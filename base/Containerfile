@@ -20,6 +20,14 @@ RUN for p in virtual-keyboard-unstable-v1 wlr-virtual-pointer-unstable-v1; do \
          -lwayland-client -lxkbcommon -lm -ldl -lpthread \
     && gcc -O2 -Wall -o uinput-test uinput-test.c $(pkg-config --cflags --libs libevdev)
 
+# Static, from the standard library alone: nothing is fetched.
+FROM registry.fedoraproject.org/fedora:${FEDORA} AS clipboard
+RUN dnf -y install golang && dnf clean all
+COPY clipboard/ /clipboard/
+WORKDIR /clipboard
+RUN CGO_ENABLED=0 GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-buildvcs=false \
+      go build -trimpath -ldflags='-s -w' -o deskube-clipboard .
+
 FROM registry.fedoraproject.org/fedora:${FEDORA}
 
 # Fedora's Mesa ships VAAPI without H.264 and HEVC; the freeworld build
@@ -41,7 +49,7 @@ RUN REL=$(rpm -E %fedora); mkdir /tmp/rpms && cd /tmp/rpms \
       mesa-dri-drivers mesa-vulkan-drivers mesa-va-drivers-freeworld libva-utils vulkan-tools \
       pipewire pipewire-pulseaudio wireplumber pulseaudio-utils dbus-daemon \
       procps-ng iproute libcap shadow-utils tini grim glibc-langpack-en \
-      xdg-desktop-portal xdg-desktop-portal-wlr \
+      xdg-desktop-portal xdg-desktop-portal-wlr wl-clipboard \
       ./Sunshine-*.rpm \
     && sun=$(grep "^$REL .*/Sunshine-" /tmp/pins | awk '{print $3}') \
     && mkdir -p /usr/share/licenses/Sunshine \
@@ -66,6 +74,7 @@ ENV SDL_JOYSTICK_DISABLE_UDEV=1
 COPY rootfs/ /
 COPY --from=shim /shim/libdeskube-uinput.so /usr/lib64/libdeskube-uinput.so
 COPY --from=shim /shim/uinput-test /usr/libexec/deskube-uinput-test
+COPY --from=clipboard /clipboard/deskube-clipboard /usr/local/bin/deskube-clipboard
 RUN chmod 0755 /usr/local/bin/desk-session /usr/local/bin/deskube-resize /usr/local/bin/deskube-app
 
 USER 1000

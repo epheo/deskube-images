@@ -7,7 +7,7 @@ images by name; everything about building and proving them is here.
 
 | Directory            | Image                                    | What                                              |
 | -------------------- | ---------------------------------------- | ------------------------------------------------- |
-| `base/`              | `ghcr.io/epheo/deskube-base`             | sway, Sunshine, the input shim; nothing a user can reach |
+| `base/`              | `ghcr.io/epheo/deskube-base`             | sway, Sunshine, the input shim, the clipboard agent; nothing a user can reach |
 | `desktop/`           | `ghcr.io/epheo/deskube-desktop`          | base plus sway's usual keys, a terminal, a launcher, Chromium |
 | `steam/`             | `ghcr.io/epheo/deskube-steam`            | base plus Steam Big Picture in gamescope          |
 | `brave/`             | `ghcr.io/epheo/deskube-brave`            | base plus Brave, alone on the output              |
@@ -35,6 +35,7 @@ And the new desktop streams to the new moonlight-cli through
 Main pushes no desktop that fails it.
 The same desktop then streams a moving picture through the new bridge, `hack/bridge-e2e.sh`.
 Main pushes neither when that fails.
+Then text goes in and out of its clipboard, `hack/clipboard-e2e.sh`, and main pushes no desktop that fails it.
 Locally `make moonlight-cli` tags it `moonlight-cli`, the name the
 tests run.
 
@@ -46,6 +47,7 @@ tests run.
     CODEC=av1 SIZE=2560x1440 hack/e2e.sh deskpod 48989
     make bridge                      # the web bridge
     hack/bridge-e2e.sh               # desktop and bridge in a pod, frames counted on its WebSocket
+    hack/clipboard-e2e.sh            # text in and out of a desktop's clipboard, as the door moves it
 
 Sunshine web UI: https://<host>:48990, user admin, password in
 `hack/.rendered/deskpod-sunshine-admin-password`. It answers private
@@ -455,6 +457,89 @@ What bit:
 - moonlight-common-rust carries moonlight-common-c as a submodule. 3.0.2 does not link it: its `Cargo.lock` has no moonlight-common-sys, and the binary holds none of its symbols.
   The archive has it all the same.
 - podman gives a read-only root a writable `/tmp` and `/run`. A cluster does not, so the test turns them off.
+
+## Copy and paste
+
+Moonlight's protocol carries no clipboard, so text goes beside the stream.
+`deskube-clipboard`, in the base image, moves it between the session's Wayland clipboard and the door.
+The buttons are on the door's page around the player.
+The person moves text on purpose: nothing syncs by itself.
+
+    POST /set   a text/plain; charset=utf-8 body goes on the clipboard
+    POST /get   what the clipboard holds as text/plain
+
+Nothing else is answered: another path is 404, another method 405.
+Every answer says `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+
+    /set  204  on the clipboard
+          400  not valid UTF-8
+          413  over 1 MiB
+          415  a Content-Type other than text/plain, or a charset other than utf-8
+    /get  200  text/plain; charset=utf-8, at most 1 MiB
+          204  nothing copied, or empty text
+          413  over 1 MiB
+          415  no text/plain offered, an image for one; or text that is not valid UTF-8
+    both  502  wl-copy or wl-paste failed
+          503  another call held the clipboard for 5 s; for /set, /dev/shm is not memory
+          504  no end in 5 s
+
+How:
+
+- It runs `wl-copy` and `wl-paste` of wl-clipboard with fixed arguments, the text on stdin and stdout. No shell.
+- `/get` asks for `text/plain;charset=utf-8`, else `text/plain`.
+  It passes on no type name it was offered: the program that owns the clipboard chose those.
+- `/set` offers what wl-copy offers for text: `text/plain;charset=utf-8`, `text/plain`, `TEXT`, `STRING`, `UTF8_STRING`.
+  The last three are the names some programs ask text by.
+- 1 MiB and 5 s, both ways.
+  The program that owns the clipboard writes what wl-paste reads, and may never stop or never close.
+  A timeout kills wl-paste and the cat it copies through.
+- One call at a time.
+- wl-copy keeps the text in a file under `TMPDIR`, unlinked but on that file system, for as long as it owns the clipboard.
+  `/tmp` would be the node's disk, so the agent gives it `/dev/shm`, the operator's memory emptyDir, and refuses `/set` when that is not tmpfs.
+- It logs one line per call: path, status, sizes, time, the error.
+  Never the text, nor a type name offered.
+
+What it needs from a pod:
+
+- Nothing the desktop does not have.
+  desk-session starts it on the session's socket, as the desktop's UID with no capability, starts it again when it exits, and stops it with the session.
+- Its port: 8091 on every IPv4 address, `DESKUBE_CLIPBOARD_PORT` for another.
+  Plain HTTP, no login.
+  Whoever reaches the port reads and writes the clipboard, so nothing but the door may: the operator's NetworkPolicy, as for the bridge.
+  The desktop's own programs reach it too; they could read and write the clipboard already.
+- `DESKUBE_CLIPBOARD=on` starts it; unset, off or any other value starts nothing, and nothing listens on 8091.
+  The operator sets it both ways: on when `expose.clipboard` allows it, which is when its NetworkPolicy admits doors, off otherwise.
+  A provider with data-loss rules turns it off per class.
+
+The agent is Go, one static binary of the standard library alone, 5.9 MB.
+It needs an HTTP server with limits on time and size, and processes it can kill as a group.
+A shell script would put the text through the shell.
+Python is not in the base image, and would add more than the binary.
+With wl-clipboard, 0.15 MB, the base grows by 6.1 MB.
+
+    make desktop
+    hack/clipboard-e2e.sh              # the calls, the caps, a non-text clipboard, owners that never end, off
+    KEEP=1 hack/clipboard-e2e.sh       # leaves the containers
+
+Result 2026-11-30, podman 6.2, the desktop image of this change on Fedora 45, no GPU, UID 12345 in group 0, no capability.
+The test builds a clipboard owner of its own, `hack/clipboard/owner.c`: wl-copy reads all of its input before it offers, so it cannot be one that never ends.
+
+    set, read inside with wl-paste          a line of UTF-8 with shell syntax, run by nothing, 1 ms
+    copied inside with wl-copy, get         a line of UTF-8, 1 ms
+    1 MiB, both ways                        204 and 200, 2 ms each
+    1 MiB and a byte, both ways             413; the clipboard kept what it had
+    an image on the clipboard               415
+    an owner that streams without end       413 in 8 ms
+    an owner that never closes              504 after 5.0 s, no wl-paste or cat left, the next calls work
+    DESKUBE_CLIPBOARD unset                 no agent, nothing on 8091
+
+- The agent listened on 0.0.0.0:8091 and ran as UID 12345 with no capability.
+- wl-copy's buffer was an unlinked file in `/dev/shm`.
+- The text was in no file of `/tmp`, the home or `/dev/shm`, and not in the log.
+- The agent killed was started again.
+- The session stopped with it at once, exit 0.
+
+Not run: a cluster, the door, a browser, a program of the desktop such as Chromium as the owner.
 
 ## Games
 
