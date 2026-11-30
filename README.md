@@ -37,6 +37,7 @@ The same desktop then streams a moving picture through the new bridge, `hack/bri
 Main pushes neither when that fails.
 Then text goes in and out of its clipboard, `hack/clipboard-e2e.sh`, and main pushes no desktop that fails it.
 Brave must stop without nested user namespaces and say why, then start with them, `hack/needs-e2e.sh`; main pushes none of these images when it fails.
+A second Brave window must be a tab a middle click on its title closes, and a restart must open one window, `hack/windows-e2e.sh`; main pushes none of these images when it fails.
 Locally `make moonlight-cli` tags it `moonlight-cli`, the name the
 tests run.
 
@@ -50,6 +51,7 @@ tests run.
     hack/bridge-e2e.sh               # desktop and bridge in a pod, frames counted on its WebSocket
     hack/clipboard-e2e.sh            # text in and out of a desktop's clipboard, as the door moves it
     make apps && hack/needs-e2e.sh   # Brave stops without nested user namespaces, and says why
+    hack/windows-e2e.sh              # a second window is a tab a middle click closes; a restart opens one
 
 Sunshine web UI: https://<host>:48990, user admin, password in
 `hack/.rendered/deskpod-sunshine-admin-password`. It answers private
@@ -71,6 +73,32 @@ Each app runs under `deskube-app`, from the base image:
 - It comes back 2 s after it exits, or the client would watch black.
 - Its last run's output is in `$XDG_RUNTIME_DIR/deskube-app.log`.
 
+Its windows, from the base image's sway config:
+
+- A lone window has the whole output, with no title.
+- A second window opens as a tab: the titles of both show in a row on top.
+- A middle click on a title closes that window.
+  sway draws no close button, and the person's own browser takes Ctrl+W.
+- Inside a window the middle button is the app's, for paste.
+
+Brave's policies, in `/etc/brave/policies/managed/deskube.json`:
+
+- `DefaultPopupsSetting` 2: a site cannot open a pop-up on its own, and a person cannot allow one.
+  A pop-up opened by a click on the page still opens, as a window: a second tab, which a middle click on its title closes.
+- `RestoreOnStartup` 5: Brave starts on a new tab page, after a restart too, whatever its settings say.
+- `brave://policy` lists both; Brave's menu says the browser is managed.
+
+`hack/windows-e2e.sh` runs Brave as an arbitrary UID in group 0, its home on a volume, with no GPU.
+Its container keeps CAP_SYS_CHROOT, which podman's seccomp filter needs to let Brave's sandbox chroot. It checks:
+
+- One window: no title.
+- A second window: two tabs with titles. A middle click on the second's title leaves the first.
+- Brave's settings say to continue where it left off, two windows are open, and the container is replaced on the same home: one window comes back.
+- sway validates the base's config and the desktop's.
+- Brave's and Chromium's policy files parse and hold the policies listed here, and each browser's binary names their directory.
+
+Not run here: CI runs it. Its middle click comes from swaymsg, not from a mouse through the stream.
+
     make apps
     IMAGE=ghcr.io/epheo/deskube-brave:main hack/run.sh deskbrave 49089
     APP=Brave MIN_FPS=1 hack/e2e.sh deskbrave 49089
@@ -79,6 +107,7 @@ What each needs on a cluster:
 
 - Brave: `spec.nestedSandboxes: true`, which the image declares, see What an image needs.
   Without user namespaces it aborts at start and the stream stays black.
+  Its sandbox also chroots: a seccomp filter that refuses chroot aborts it the same way, with "Failed to receive hello message from zygote".
   It gets no `--no-sandbox` from this image.
 - Evolution: nothing more.
   Without `nestedSandboxes` WebKit turns its own sandbox off, and HTML mail renders outside one.
@@ -170,9 +199,11 @@ device plugin's GPU need not be renderD128. On an NVIDIA GPU, whose
 driver the node hands in through CDI, it renders with GLES2 on NVIDIA's
 EGL and Vulkan, not Mesa's, and encodes with NVENC; not yet run on an
 NVIDIA GPU, see the operator's `docs/gpu-nvidia.md`. Its sway config
-puts nothing on the output: no bar, no terminal, no bindings, a black
+puts nothing on the output: no bar, no terminal, no keys, a black
 background. An image that puts one app on it leaves a user nothing to
-reach but that app, and the stream is black until the app draws. The
+reach but that app, and the stream is black until the app draws. Its
+one binding is a middle click on a title, which closes that window; see
+Images of one app. The
 base is 1.36 GB: Mesa with LLVM 0.42 GB, Sunshine with Qt 0.1 GB; sway
 and swaybg are 4 MiB.
 
@@ -377,11 +408,19 @@ passes on in fullscreen ("capture system keyboard shortcuts").
     Super+r             resize mode        Super+Tab           last workspace
     Super+minus         scratchpad         Super+Shift+c       reload the config
 
+A middle click on a title closes that window, for a person whose own
+system takes Super. Tabbed, stacked and floating windows have a title;
+side by side they have none.
+
 There is no exit binding: the compositor is the session, ending it ends
 the pod. Chromium runs on Wayland, with no first run page and no
 keyring; its sandbox needs user namespaces, which podman allows and
 the operator's `nestedSandboxes` provides. Result 2026-10-06: 60.1 fps
 at 1920x1080, Chromium and a terminal side by side.
+Its policy, in `/etc/chromium/policies/managed/deskube.json`, is
+`DefaultPopupsSetting` 2, as Brave's in the brave image: no pop-up a
+site opens on its own. What Chromium opens at start stays the person's
+choice, since the person starts it.
 
 Chromium crashes at start when the compositor's seat has no active
 keyboard: it then gets `modifiers` without a `keymap` and dereferences

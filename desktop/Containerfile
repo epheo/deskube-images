@@ -14,5 +14,8 @@ RUN dnf -y install foot fuzzel chromium && dnf clean all \
          /usr/share/applications/foot-server.desktop /usr/share/applications/footclient.desktop \
     && printf '%s\n' 'CHROMIUM_FLAGS+=" --ozone-platform=wayland --password-store=basic --no-first-run"' \
          >> /etc/chromium/chromium.conf
+# Chromium's policy, in rootfs/etc/chromium/policies: no pop-up a site
+# opens on its own. What it opens at start stays the person's choice: a
+# desktop's person starts it, unlike Brave in the brave image.
 COPY rootfs/ /
 USER 1000

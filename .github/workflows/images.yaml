@@ -150,6 +150,17 @@ jobs:
           fi
           IMAGE="$REGISTRY/deskube-brave:sha-${GITHUB_SHA::7}" \
             WORK="$RUNNER_TEMP/needs-e2e" hack/needs-e2e.sh ci
+      # A second Brave window is a tab whose title a middle click closes,
+      # and a restart opens one window. Brave runs on the user namespaces
+      # the step above allows. The script prints the logs of a run that
+      # fails.
+      - name: Windows of an app
+        if: contains(matrix.targets, 'apps')
+        timeout-minutes: 10
+        run: |
+          IMAGE="$REGISTRY/deskube-brave:sha-${GITHUB_SHA::7}" \
+            DESKTOP="$REGISTRY/deskube-desktop:sha-${GITHUB_SHA::7}" \
+            hack/windows-e2e.sh ci
       - name: Logs of the stream test
         if: failure() && contains(matrix.targets, 'desktop')
         run: |
