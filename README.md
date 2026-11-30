@@ -219,7 +219,7 @@ What it leaves out: CUDA, and what Sunshine builds on it.
 - Zero-copy NVENC: the CUDA build hands the compositor's GPU buffers to NVENC through CUDA.
 - NvFBC, an X11 capture.
 
-So an NVIDIA desktop has two ways to encode, neither run yet:
+So an NVIDIA desktop has two ways to encode; the first ran on an RTX 3080, below:
 
 - NVENC, each frame copied from the GPU to RAM and back: upstream's own fallback when CUDA is off.
   Sunshine logs "Falling back to GPU -> RAM -> GPU for NVENC".
@@ -276,7 +276,21 @@ Our fc45 RPM over the desktop image of main, Radeon 8060S, a Vulkan cube turning
 - `encoder = vulkan` found no encoder: Fedora's RADV encodes AV1 only, and Sunshine wants H.264 of every encoder. It fell back to VAAPI.
 - It tried NVENC on the way, logged the RAM fallback, and found no `libcuda.so.1`.
 
-Not run: CI, an NVIDIA GPU, the Vulkan encoder, a cluster.
+On da2's RTX 3080, MicroShift, 2026-11-30: the bench image of this branch, three desktops sharing the GPU, 1920x1080 at 60 fps asked, H.264.
+Frames counted by a Moonlight client on the LAN; GPU and encoder from nvidia-smi.
+Against the same runs with upstream's CUDA build, 2026-11-29:
+
+                                     no CUDA, RAM copy          upstream, CUDA
+    two glmark2 at vsync             60.0, 60.0 fps             60.0, 60.0 fps
+                                     GPU 20-27 %, enc 21-28 %   GPU 11-24 %, enc 19-26 %
+    plus one glmark2 uncapped        59.8, 59.9, 60.0 fps       60.0, 60.0, 60.0 fps
+                                     GPU 82-87 %, enc 31-34 %   GPU 78-85 %, enc 30-33 %
+
+- Sunshine logged the RAM fallback and created `h264_nvenc` and `hevc_nvenc`; AV1 is not on the 3080.
+- Not measured: the CPU the copy costs, two copies of each frame across PCIe.
+  Three 1080p60 streams are where it would show; measure it once the node has a metrics path.
+
+Not run: CI, the Vulkan encoder on NVIDIA.
 
 ## Input
 

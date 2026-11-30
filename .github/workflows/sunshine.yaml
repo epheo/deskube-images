@@ -29,9 +29,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: sunshine/build.sh source "$RUNNER_TEMP/sunshine"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: sunshine-source
           path: ${{ runner.temp }}/sunshine/
@@ -48,17 +48,17 @@ jobs:
         # The releases base/pins covers.
         fedora: [45, 46]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # The runner's free disk does not hold the build root and its build.
       - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: sunshine-source
           path: ${{ runner.temp }}/sunshine
       # With no network, and check.sh fails an RPM that holds CUDA or
       # lost its VAAPI or Vulkan encoders.
       - run: sunshine/build.sh rpm "$RUNNER_TEMP/sunshine" ${{ matrix.fedora }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: sunshine-fc${{ matrix.fedora }}
           path: ${{ runner.temp }}/sunshine/Sunshine-*.fc${{ matrix.fedora }}.x86_64.rpm
@@ -76,7 +76,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: release
           merge-multiple: true
