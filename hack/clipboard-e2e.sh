@@ -36,9 +36,11 @@ remove
 start() {
   podman run -d --name "$1" "${RESTRICTED[@]}" -p "127.0.0.1:$2:8091" -e DESKUBE_NAME="$1" "${@:3}" "$IMAGE" > /dev/null
 }
-start "$NAME" "$PORT"
-# The operator sets this when the desktop's expose.clipboard is false.
-start "$NAME-off" $((PORT + 1)) -e DESKUBE_CLIPBOARD=off
+# The operator sets it on when the desktop's expose.clipboard allows it.
+start "$NAME" "$PORT" -e DESKUBE_CLIPBOARD=on
+# Unset is off, as an image run by an operator before the clipboard: off
+# takes the same branch.
+start "$NAME-off" $((PORT + 1))
 
 # A clipboard owner that never finishes; wl-copy cannot be one.
 podman run --rm --security-opt label=disable -v "$PWD/clipboard:/src:ro" -v "$WORK:/out" \
@@ -181,9 +183,9 @@ CODE=$(podman inspect -f '{{.State.ExitCode}}' "$NAME")
 echo "the session stops with it, in $(($(date +%s) - T)) s"
 
 up podman exec "$NAME-off" curl -sf -m 2 http://127.0.0.1:47989/serverinfo
-if podman exec "$NAME-off" pgrep -f '^deskube-clipboard$' > /dev/null; then echo "DESKUBE_CLIPBOARD=off: the agent runs"; exit 1; fi
+if podman exec "$NAME-off" pgrep -f '^deskube-clipboard$' > /dev/null; then echo "DESKUBE_CLIPBOARD unset: the agent runs"; exit 1; fi
 L=$(podman exec "$NAME-off" ss -ltnH 'sport = :8091')
-[ -z "$L" ] || { echo "DESKUBE_CLIPBOARD=off: $L"; exit 1; }
-if curl -s -m 5 -o /dev/null -X POST "http://127.0.0.1:$((PORT + 1))/get"; then echo "DESKUBE_CLIPBOARD=off: 8091 answers"; exit 1; fi
-echo "DESKUBE_CLIPBOARD=off: no agent, nothing on 8091, Sunshine up"
+[ -z "$L" ] || { echo "DESKUBE_CLIPBOARD unset: $L"; exit 1; }
+if curl -s -m 5 -o /dev/null -X POST "http://127.0.0.1:$((PORT + 1))/get"; then echo "DESKUBE_CLIPBOARD unset: 8091 answers"; exit 1; fi
+echo "DESKUBE_CLIPBOARD unset: no agent, nothing on 8091, Sunshine up"
 echo "RESULT: PASS"

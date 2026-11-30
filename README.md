@@ -507,9 +507,8 @@ What it needs from a pod:
   Plain HTTP, no login.
   Whoever reaches the port reads and writes the clipboard, so nothing but the door may: the operator's NetworkPolicy, as for the bridge.
   The desktop's own programs reach it too; they could read and write the clipboard already.
-- `DESKUBE_CLIPBOARD=off`: the agent does not start, and nothing listens on 8091.
-  A value other than on or off counts as off.
-  The operator sets it when `expose.clipboard` is false.
+- `DESKUBE_CLIPBOARD=on` starts it; unset, off or any other value starts nothing, and nothing listens on 8091.
+  The operator sets it both ways: on when `expose.clipboard` allows it, which is when its NetworkPolicy admits doors, off otherwise.
   A provider with data-loss rules turns it off per class.
 
 The agent is Go, one static binary of the standard library alone, 5.9 MB.
@@ -532,7 +531,7 @@ The test builds a clipboard owner of its own, `hack/clipboard/owner.c`: wl-copy 
     an image on the clipboard               415
     an owner that streams without end       413 in 8 ms
     an owner that never closes              504 after 5.0 s, no wl-paste or cat left, the next calls work
-    DESKUBE_CLIPBOARD=off                   no agent, nothing on 8091
+    DESKUBE_CLIPBOARD unset                 no agent, nothing on 8091
 
 - The agent listened on 0.0.0.0:8091 and ran as UID 12345 with no capability.
 - wl-copy's buffer was an unlinked file in `/dev/shm`.

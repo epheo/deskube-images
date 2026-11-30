@@ -244,9 +244,10 @@ SHIM=/usr/lib64/libdeskube-uinput.so
 [ "${DESKUBE_INPUT:-shim}" = shim ] && [ -f "$SHIM" ] || SHIM=""
 
 # The door moves text in and out of this session's clipboard through the
-# agent's port. Off, a provider's data-loss rule, means not started at all;
-# a value not known is taken as off.
-case ${DESKUBE_CLIPBOARD:-on} in
+# agent's port. Started only when the operator says on, which is when its
+# NetworkPolicy admits doors. Unset, off (a provider's data-loss rule) or
+# a value not known: not started at all.
+case ${DESKUBE_CLIPBOARD:-off} in
   on)
     while kill -0 "$SWAY_PID" 2> /dev/null; do
       deskube-clipboard
