@@ -1,0 +1,13 @@
+# Sunshine's RPMs with no CUDA, from upstream's SRPM. build.sh runs the
+# stages: tools assembles the source with the network, builder builds
+# the RPMs from it with none.
+ARG FEDORA=45
+FROM registry.fedoraproject.org/fedora:${FEDORA} AS tools
+# Copr's buildroot before a spec's own BuildRequires, and what source.sh
+# and check.sh work with.
+RUN dnf -y install @buildsys-build git-core jq binutils && dnf clean all
+
+FROM tools AS builder
+# The spec source.sh patched: the build context is its directory.
+COPY Sunshine.spec /tmp/Sunshine.spec
+RUN dnf -y builddep /tmp/Sunshine.spec && dnf clean all && rm /tmp/Sunshine.spec

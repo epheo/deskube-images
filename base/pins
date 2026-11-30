@@ -1,9 +1,9 @@
 # Fedora release, sha256, URL of every file the base build downloads.
 # A release with no lines here stops the build: fedora:latest moved on.
-# Sunshine publishes a digest per asset on its GitHub release page.
-# It deletes older pre-releases: a pin to one 404s once a newer one ships.
+# Sunshine: our own build with no CUDA (sunshine/), released on this
+# repository with its complete source; SHA256SUMS there.
 # RPM Fusion: the releases/ tree never changes; rawhide's moves when it branches.
-45 1d2a2e2b36fe8e5f406c998deaa5b7796fce4bff7a9594b3f7d838264deba602 https://github.com/LizardByte/Sunshine/releases/download/v2026.1127.15710/Sunshine-2026.1127.15710-1.fc45.x86_64.rpm
+45 92020dbccec1ab8f4c85399f74f8a1a52e6c457dc76d248cfab119d97781b60a https://github.com/epheo/deskube-images/releases/download/sunshine-v2026.1128.53041-1.deskube1/Sunshine-2026.1128.53041-1.deskube1.fc45.x86_64.rpm
 45 761100efc44f57e16dadec1780582f725028e212593740e955dbc7d5b2de81bb https://download1.rpmfusion.org/free/fedora/releases/45/Everything/x86_64/os/Packages/r/rpmfusion-free-release-45-2.noarch.rpm
-46 59da59551419ed6c0c0f7d705878967ab80687eb06af646bad48d959e984d7cd https://github.com/LizardByte/Sunshine/releases/download/v2026.1127.15710/Sunshine-2026.1127.15710-1.fc46.x86_64.rpm
+46 2c21ab7f80bc00d9f8c7d13f1b2309342402ef96e94ee275dbb4677e930cffef https://github.com/epheo/deskube-images/releases/download/sunshine-v2026.1128.53041-1.deskube1/Sunshine-2026.1128.53041-1.deskube1.fc46.x86_64.rpm
 46 9365a2240104c56efb81feaca1fdd0e9b36c93bb6dc1001dea0967261faf867e https://download1.rpmfusion.org/free/fedora/development/rawhide/Everything/x86_64/os/Packages/r/rpmfusion-free-release-46-0.2.noarch.rpm

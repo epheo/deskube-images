@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: make lint
 
   build:
@@ -49,7 +49,7 @@ jobs:
           - targets: moonlight-cli
             images: deskube-moonlight-cli
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # The runner's free disk does not hold three images and their build stages.
       - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
       - name: Build
@@ -64,7 +64,7 @@ jobs:
         if: matrix.targets == 'moonlight-cli'
         run: podman save "$REGISTRY/deskube-moonlight-cli:sha-${GITHUB_SHA::7}" | zstd -T0 -q > moonlight-cli.tar.zst
       - if: matrix.targets == 'moonlight-cli'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: moonlight-cli
           path: moonlight-cli.tar.zst
@@ -86,7 +86,7 @@ jobs:
           echo "no moonlight-cli artifact after 20 minutes"
           exit 1
       - if: contains(matrix.targets, 'desktop')
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: moonlight-cli
       # No GPU on the runner: this proves the CPU path, pairing, frames
