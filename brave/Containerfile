@@ -8,6 +8,9 @@ ENV DESKUBE_NEEDS=nestedSandboxes
 LABEL vdi.desku.be/needs=$DESKUBE_NEEDS
 USER 0
 COPY pins /tmp/pins
+# Its policies, in rootfs/etc/brave/policies: no pop-up a site opens on
+# its own, and a restart starts on a new tab page, not on the windows of
+# the last session the home keeps.
 COPY rootfs/ /
 # A pod cannot use a setuid helper, and no image here carries privilege
 # it cannot use.
