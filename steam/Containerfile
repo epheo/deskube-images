@@ -7,6 +7,11 @@
 #   gamescope only needs it to exist; nothing opens it.
 ARG BASE=ghcr.io/epheo/deskube-base:main
 FROM ${BASE}
+# On a cluster nestedSandboxes gives both: user namespaces and /proc
+# unmasked. desk-session reads the variable, whoever inspects the image
+# the label.
+ENV DESKUBE_NEEDS=nestedSandboxes
+LABEL vdi.desku.be/needs=$DESKUBE_NEEDS
 
 USER 0
 # Steam's scripts expect a full distribution: getopt, lspci, and its two
