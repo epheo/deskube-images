@@ -2,6 +2,25 @@
 # Session for a container desktop: bus, audio, compositor, Sunshine.
 # No systemd and no logind here, so everything is started by hand.
 set -u
+# DESKUBE_NEEDS lists the VdiClass fields the image needs true, as its
+# label vdi.desku.be/needs does. Unmet, its app would abort in a loop
+# behind a black stream: the session stops here instead, and says why
+# where the kubelet reads it, for the operator to report.
+UNMET=""
+for need in $(printf %s "${DESKUBE_NEEDS:-}" | tr , ' '); do
+  case $need in
+    nestedSandboxes) unshare -U true 2> /dev/null || UNMET="$UNMET,$need" ;;
+    # A later base may check it: an image is not refused for it here.
+    *) echo "desk-session: DESKUBE_NEEDS names $need, which this session does not check" ;;
+  esac
+done
+if [ -n "$UNMET" ]; then
+  echo "desk-session: the image needs ${UNMET#,}, which this pod lacks: set it true on the desktop or its class"
+  # The operator parses this line: keep its form.
+  printf 'unmet-needs: %s\n' "${UNMET#,}" > /dev/termination-log 2> /dev/null \
+    || echo "desk-session: no /dev/termination-log to write the unmet needs to"
+  exit 1
+fi
 # Whatever this script starts inherits its environment, and no app needs
 # the admin password. As a file it is in no environment, PID 1's
 # included; this UID can still read the file.
