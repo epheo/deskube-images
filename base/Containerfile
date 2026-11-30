@@ -36,6 +36,8 @@ FROM registry.fedoraproject.org/fedora:${FEDORA}
 # dependency. dnf checks no signature on a file it is handed, and RPM
 # Fusion's release package carries the key that checks the rest: both
 # downloads are pinned by sha256 in pins, per Fedora release.
+# util-linux-core holds unshare: without it desk-session reads
+# nestedSandboxes as unmet.
 COPY pins /tmp/pins
 RUN REL=$(rpm -E %fedora); mkdir /tmp/rpms && cd /tmp/rpms \
     && { grep -q "^$REL " /tmp/pins || { echo "base/pins has nothing for Fedora $REL: add its Sunshine and RPM Fusion lines, or build with --build-arg FEDORA=<a release it has>" >&2; exit 1; }; } \
@@ -48,7 +50,7 @@ RUN REL=$(rpm -E %fedora); mkdir /tmp/rpms && cd /tmp/rpms \
       sway swaybg \
       mesa-dri-drivers mesa-vulkan-drivers mesa-va-drivers-freeworld libva-utils vulkan-tools \
       pipewire pipewire-pulseaudio wireplumber pulseaudio-utils dbus-daemon \
-      procps-ng iproute libcap shadow-utils tini grim glibc-langpack-en \
+      procps-ng iproute libcap shadow-utils util-linux-core tini grim glibc-langpack-en \
       xdg-desktop-portal xdg-desktop-portal-wlr wl-clipboard \
       ./Sunshine-*.rpm \
     && sun=$(grep "^$REL .*/Sunshine-" /tmp/pins | awk '{print $3}') \

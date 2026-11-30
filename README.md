@@ -36,6 +36,7 @@ Main pushes no desktop that fails it.
 The same desktop then streams a moving picture through the new bridge, `hack/bridge-e2e.sh`.
 Main pushes neither when that fails.
 Then text goes in and out of its clipboard, `hack/clipboard-e2e.sh`, and main pushes no desktop that fails it.
+Brave must stop without nested user namespaces and say why, then start with them, `hack/needs-e2e.sh`; main pushes none of these images when it fails.
 Locally `make moonlight-cli` tags it `moonlight-cli`, the name the
 tests run.
 
@@ -48,6 +49,7 @@ tests run.
     make bridge                      # the web bridge
     hack/bridge-e2e.sh               # desktop and bridge in a pod, frames counted on its WebSocket
     hack/clipboard-e2e.sh            # text in and out of a desktop's clipboard, as the door moves it
+    make apps && hack/needs-e2e.sh   # Brave stops without nested user namespaces, and says why
 
 Sunshine web UI: https://<host>:48990, user admin, password in
 `hack/.rendered/deskpod-sunshine-admin-password`. It answers private
@@ -75,7 +77,7 @@ Each app runs under `deskube-app`, from the base image:
 
 What each needs on a cluster:
 
-- Brave: `spec.nestedSandboxes: true`.
+- Brave: `spec.nestedSandboxes: true`, which the image declares, see What an image needs.
   Without user namespaces it aborts at start and the stream stays black.
   It gets no `--no-sandbox` from this image.
 - Evolution: nothing more.
@@ -116,6 +118,48 @@ Busy is glmark2's share of the GPU's gfx engine, from `drm-engine-gfx` in its fd
     no GPU, glmark2 uncapped   59.8 fps for 64.3 s    llvmpipe, 440 to 828 FPS per scene
 
 MiB is glmark2's VRAM and GTT.
+
+## What an image needs
+
+An image names the operator's spec fields it needs true, comma separated, twice:
+
+    ENV DESKUBE_NEEDS=nestedSandboxes
+    LABEL vdi.desku.be/needs=$DESKUBE_NEEDS
+
+- desk-session reads the variable; whoever inspects the image reads the label.
+- `brave/` and `steam/` declare `nestedSandboxes`: Brave's sandbox and Steam's runtime containers build user namespaces.
+- `desktop/` declares nothing: its Chromium needs them too, but the desktop around it works without.
+- Evolution, Alacritty and glmark2 need nothing.
+
+desk-session checks each need before it starts anything:
+
+- `nestedSandboxes`: `unshare -U true` succeeds.
+- Unmet, it logs a line, writes `unmet-needs: <fields>` to `/dev/termination-log`, and exits 1.
+  That is the file the kubelet reads as the container's termination message.
+  The operator reports it in the desktop's status: `status.unmetNeeds`, and PodReady False, `ImageNeedsUnmet`.
+- A name it does not know it logs and ignores: a later base may check it.
+- An image that names nothing starts as before.
+
+Neither the operator nor a door reads the image: that takes pull secrets and a way out to the registry.
+So the report comes once the desktop has started and stopped, not before.
+
+`hack/needs-e2e.sh` runs an image that needs `nestedSandboxes` as an arbitrary UID in group 0, twice:
+
+- Without nested user namespaces: a seccomp filter makes `unshare` fail with ENOSYS, as CRI-O's default filter did on OpenShift.
+  It must stop within 30 s, not 0, with `unmet-needs: nestedSandboxes` in the file mounted at `/dev/termination-log`.
+- With them: podman's own filter. Sunshine must answer, and the file stay empty.
+
+Result 2026-11-30, podman 6.2.1, Fedora 45: the session of this change over Brave of main, `DESKUBE_NEEDS` and the label added.
+Run as root with a tmpfs home: the sandbox it ran in maps one UID.
+
+    without   exited 1 at once, termination message "unmet-needs: nestedSandboxes"
+    with      Sunshine answered, no termination message
+
+- The session of main under the same image: still running after 30 s, the test fails.
+- An image that declares nothing, under the filter: Sunshine answered.
+- `DESKUBE_NEEDS=futureThing,nestedSandboxes`, under the filter: futureThing logged, the message names nestedSandboxes alone.
+
+Not run here: the arbitrary UID, the full build of brave and steam; CI runs both.
 
 ## The base image
 

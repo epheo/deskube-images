@@ -135,6 +135,21 @@ jobs:
         run: |
           IMAGE="$REGISTRY/deskube-desktop:sha-${GITHUB_SHA::7}" \
             WORK="$RUNNER_TEMP/clipboard-e2e" hack/clipboard-e2e.sh ci 18091
+      # Brave needs nestedSandboxes. Without nested user namespaces its
+      # session stops at once, with the termination message the operator
+      # reads; with them it starts. The script prints the logs of a run
+      # that fails.
+      - name: An image's needs
+        if: contains(matrix.targets, 'apps')
+        timeout-minutes: 5
+        run: |
+          # Ubuntu may refuse user namespaces to a program no AppArmor
+          # profile allows them. A node that gives nestedSandboxes does not.
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          IMAGE="$REGISTRY/deskube-brave:sha-${GITHUB_SHA::7}" \
+            WORK="$RUNNER_TEMP/needs-e2e" hack/needs-e2e.sh ci
       - name: Logs of the stream test
         if: failure() && contains(matrix.targets, 'desktop')
         run: |
