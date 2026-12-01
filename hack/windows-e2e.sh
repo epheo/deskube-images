@@ -6,9 +6,9 @@
 # - A person chose to continue where they left off, and the pod restarts
 #   with two windows open: Brave starts with one.
 # - sway validates the base's config. The desktop starts labwc on its
-#   own: no config error shown, panel and background up, the output at
-#   its default mode. Both policy files parse, in the directory each
-#   browser's binary names.
+#   own: no config error shown, panel and background up, the portal
+#   knows the desktop, the output at its default mode. Both policy
+#   files parse, in the directory each browser's binary names.
 # No GPU. Brave needs nested user namespaces. KEEP=1 leaves the
 # container and its home.
 set -euo pipefail
@@ -81,6 +81,12 @@ desktop() {
     || grep -E 'Menu popup not activated|not found in builder file' <<< "$log"; then
     echo "$DESKTOP: a config error"; echo "$log"; exit 1
   fi
+  # The portal picks its backends once, from the environment it started
+  # with: without labwc's name it has no ScreenCast, and the CPU path
+  # never streams. waybar may start it before labwc is up.
+  podman exec "$name" sh -c 'for p in $(pgrep -f "^/usr/libexec/xdg-desktop-portal$"); do tr "\0" "\n" < "/proc/$p/environ"; done' \
+    | grep -q -x 'XDG_CURRENT_DESKTOP=labwc:wlroots' \
+    || { echo "$DESKTOP: no portal, or one started without XDG_CURRENT_DESKTOP=labwc:wlroots"; exit 1; }
   # wlr-randr's way, which deskube-resize takes for every stream on labwc.
   grep -q -F 'set 1920x1080@60 on HEADLESS-1 (reset)' <<< "$(podman logs "$name" 2>&1)" \
     || { echo "$DESKTOP: the output did not take 1920x1080@60"; podman logs --tail 20 "$name"; exit 1; }
@@ -98,7 +104,7 @@ policies() {
 validate "$IMAGE"
 echo "sway takes the base's config"
 desktop
-echo "labwc starts the desktop: no config error, panel and background up, the output at 1920x1080@60"
+echo "labwc starts the desktop: no config error, panel and background up, the portal knows labwc, the output at 1920x1080@60"
 policies "$IMAGE" /etc/brave/policies /opt/brave.com/brave/brave \
   '{"DefaultPopupsSetting": 2, "RestoreOnStartup": 5}'
 # The desktop's person starts Chromium, and chooses what it opens.
