@@ -145,14 +145,18 @@ export DESKUBE_COMPOSITOR="$COMPOSITOR"
 # Sunshine names its portal token file after XDG_SESSION_DESKTOP.
 export XDG_SESSION_DESKTOP="$COMPOSITOR" XDG_SESSION_TYPE=wayland
 case $COMPOSITOR in
-  sway)
-    export XDG_CURRENT_DESKTOP=sway
-    sway -c /etc/deskube/sway.config > "$XDG_RUNTIME_DIR/sway.log" 2>&1 & ;;
-  labwc)
-    # labwc's own default: the portal reads labwc-portals.conf, then wlroots'.
-    export XDG_CURRENT_DESKTOP=labwc:wlroots
-    # -C: the image's config, not one left in the home.
-    labwc -C /etc/deskube/labwc > "$XDG_RUNTIME_DIR/labwc.log" 2>&1 & ;;
+  sway) export XDG_CURRENT_DESKTOP=sway ;;
+  # labwc's own default: the portal reads labwc-portals.conf, then wlroots'.
+  labwc) export XDG_CURRENT_DESKTOP=labwc:wlroots ;;
+esac
+# Before the compositor: what it autostarts (waybar) may start the portal,
+# which picks its backends from XDG_CURRENT_DESKTOP once. Started without
+# it, the portal has no ScreenCast, and Sunshine on the CPU never streams.
+dbus-update-activation-environment XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE
+case $COMPOSITOR in
+  sway) sway -c /etc/deskube/sway.config > "$XDG_RUNTIME_DIR/sway.log" 2>&1 & ;;
+  # -C: the image's config, not one left in the home.
+  labwc) labwc -C /etc/deskube/labwc > "$XDG_RUNTIME_DIR/labwc.log" 2>&1 & ;;
 esac
 COMPOSITOR_PID=$!
 KEEP="$KEEP $COMPOSITOR_PID"
