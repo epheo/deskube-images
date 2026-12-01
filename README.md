@@ -8,7 +8,7 @@ images by name; everything about building and proving them is here.
 | Directory            | Image                                    | What                                              |
 | -------------------- | ---------------------------------------- | ------------------------------------------------- |
 | `base/`              | `ghcr.io/epheo/deskube-base`             | sway, Sunshine, the input shim, the clipboard agent; nothing a user can reach |
-| `desktop/`           | `ghcr.io/epheo/deskube-desktop`          | base plus sway's usual keys, a terminal, a launcher, Chromium |
+| `desktop/`           | `ghcr.io/epheo/deskube-desktop`          | base plus labwc and a panel, for the mouse: a terminal, Chromium, LibreOffice, Evolution |
 | `steam/`             | `ghcr.io/epheo/deskube-steam`            | base plus Steam Big Picture in gamescope          |
 | `brave/`             | `ghcr.io/epheo/deskube-brave`            | base plus Brave, alone on the output              |
 | `alacritty/`         | `ghcr.io/epheo/deskube-alacritty`        | base plus Alacritty, alone on the output          |
@@ -94,7 +94,8 @@ Its container keeps CAP_SYS_CHROOT, which podman's seccomp filter needs to let B
 - One window: no title.
 - A second window: two tabs with titles. A middle click on the second's title leaves the first.
 - Brave's settings say to continue where it left off, two windows are open, and the container is replaced on the same home: one window comes back.
-- sway validates the base's config and the desktop's.
+- sway validates the base's config.
+- The desktop starts on labwc: no config error shown, the panel and the background up, the output at 1920x1080 at 60 Hz through wlr-randr.
 - Brave's and Chromium's policy files parse and hold the policies listed here, and each browser's binary names their directory.
 
 Not run here: CI runs it. Its middle click comes from swaymsg, not from a mouse through the stream.
@@ -206,6 +207,10 @@ one binding is a middle click on a title, which closes that window; see
 Images of one app. The
 base is 1.36 GB: Mesa with LLVM 0.42 GB, Sunshine with Qt 0.1 GB; sway
 and swaybg are 4 MiB.
+
+The session runs sway unless the image names labwc in
+`DESKUBE_COMPOSITOR`, as the desktop image does; another value is
+logged, and sway runs.
 
 Result 2026-10-05, Ryzen AI Max+ 395, Radeon 8060S, Fedora 44:
 
@@ -375,15 +380,16 @@ Sunshine injects through uinput, and uinput devices are global to the
 kernel: created from a container they land on the node, where the
 console session consumes them and the headless compositor never sees
 them. `base/shim` is a preload library that answers Sunshine's
-uinput calls itself and replays the events into sway over the Wayland
-virtual pointer and virtual keyboard protocols. No device, no
+uinput calls itself and replays the events into the compositor, sway
+or labwc, over the Wayland virtual pointer and virtual keyboard protocols. No device, no
 privilege, no rule on the node, and input cannot leave its session.
 
-    podman exec -e XDG_RUNTIME_DIR=/tmp/run-1000 -e WAYLAND_DISPLAY=wayland-1 \
+    podman exec -e XDG_RUNTIME_DIR=/tmp/run-1000 -e WAYLAND_DISPLAY=wayland-0 \
       -e LD_PRELOAD=/usr/lib64/libdeskube-uinput.so deskpod \
       /usr/libexec/deskube-uinput-test 'touch /tmp/deskube-typed'
 
-drives it the way Sunshine's backend does. Keyboard, relative and
+drives it the way Sunshine's backend does. The desktop's labwc takes
+`wayland-0`; sway, in the other images, `wayland-1`. Keyboard, relative and
 absolute mouse, wheel. `LAYOUT=fr hack/run.sh` picks the keymap; an
 unknown one falls back to us. Touch and pen are refused, Sunshine
 reports them as unsupported. Gamepads: see `steam/README.md`.
@@ -395,28 +401,49 @@ Games poll their keys, so it holds them.
 
 ## The desktop image
 
-sway with the keys most people know from it, foot as the terminal,
-fuzzel as the launcher, Chromium. Mod4 is the Super key, which Moonlight
-passes on in fullscreen ("capture system keyboard shortcuts").
+An office desktop, driven by the mouse.
+It runs labwc, a wlroots compositor like sway, with floating windows.
 
-    Super+Return        terminal           Super+d             launcher
-    Super+Shift+Return  Chromium           Super+Shift+q       close window
-    Super+1..5          workspace          Super+Shift+1..5    move window there
-    Super+arrows, hjkl  focus              Super+Shift+same    move
-    Super+f             fullscreen         Super+Shift+space   float
-    Super+b, v          split              Super+s, w, e       stacking, tabbed, split
-    Super+r             resize mode        Super+Tab           last workspace
-    Super+minus         scratchpad         Super+Shift+c       reload the config
+- Each window has a title bar: drag it to move the window, use its buttons to minimize, maximize or close it.
+- Drag a window's edge to resize it.
+- The panel at the bottom holds Apps, a button per open window, and the clock.
+- Apps opens the menu: Terminal (foot), Chromium, LibreOffice Writer, Calc and Impress, Evolution.
+- A right click on the desktop opens the same apps, and Windows, which lists the open ones.
+- A click on a window's button in the panel raises it, or minimizes it when it is in front.
+- A middle click on a window's button, or on its title, closes it.
+- A right click on a title opens the window's menu: minimize, maximize, always on top, close.
 
-A middle click on a title closes that window, for a person whose own
-system takes Super. Tabbed, stacked and floating windows have a title;
-side by side they have none.
+No key needs Super: in a browser tab, outside fullscreen, the person's own system takes it.
+These keys work when the client passes them on:
 
-There is no exit binding: the compositor is the session, ending it ends
-the pod. Chromium runs on Wayland, with no first run page and no
-keyring; its sandbox needs user namespaces, which podman allows and
-the operator's `nestedSandboxes` provides. Result 2026-10-06: 60.1 fps
-at 1920x1080, Chromium and a terminal side by side.
+    Alt+Tab      next window       Alt+Shift+Tab   previous window
+    Alt+F4       close it          Alt+Space       its menu
+
+The session lasts as long as the pod: the compositor is the session.
+
+How it runs:
+
+- The image sets `DESKUBE_COMPOSITOR=labwc`, and `desk-session` starts labwc on `/etc/deskube/labwc`, whatever the home holds.
+- labwc's `autostart` starts the background, swaybg, and the panel, waybar, from `/etc/deskube/waybar`.
+- labwc keeps no output config: the session sets 1920x1080 at 60 Hz with `deskube-resize reset`, and `deskube-resize` sets each client's mode through wlr-randr.
+- labwc offers the protocols the session uses with sway: wlr screencopy for Sunshine's capture on a GPU, the screen cast portal through xdg-desktop-portal-wlr without one, virtual pointer and keyboard for the shim, data control for the clipboard agent.
+  Read in labwc 0.20.2's source, as Fedora 45 ships it; CI streams through it on the CPU.
+- `hack/e2e.sh` checks the shim's devices with wayland-info: labwc lists no devices, and its seat has a pointer and a keyboard only while the shim's are attached.
+
+LibreOffice draws with GTK 3 on Wayland.
+Fedora's LibreOffice requires Java, so the image carries it.
+Evolution keeps account passwords in a keyring in the home; `gcr-prompter` asks for its password.
+
+Size, by the installed sizes dnf gives for Fedora 45 against the sway desktop, not measured on a built image: 1.2 GB more.
+Most of it: LibreOffice 0.4 GB, the Java it requires 0.24 GB, the two WebKitGTK Evolution's data server requires 0.25 GB.
+
+Not run: any of it here, where no container runs; CI builds the image and runs the tests above.
+Not run anywhere yet: a GPU on labwc, a mouse through the stream, LibreOffice and Evolution in a stream, a cluster.
+
+Chromium runs on Wayland, with no first run page and no keyring; its
+sandbox needs user namespaces, which podman allows and the operator's
+`nestedSandboxes` provides. Result on sway, 2026-10-06: 60.1 fps at
+1920x1080, Chromium and a terminal side by side.
 Its policy, in `/etc/chromium/policies/managed/deskube.json`, is
 `DefaultPopupsSetting` 2, as Brave's in the brave image: no pop-up a
 site opens on its own. What Chromium opens at start stays the person's
@@ -640,7 +667,7 @@ alone as the compositor is out: Sunshine cannot capture it.
 - Gamepads between tenants, set aside on 2026-10-05: a node agent that
   creates the devices and shows each desktop only its own, instead of
   the real uinput inside.
-- A full desktop (Plasma with KWin capture) instead of sway. The shim
+- A full desktop (Plasma with KWin capture) instead of labwc. The shim
   speaks the wlroots protocols, KWin needs its own injection path.
 
 ## License
