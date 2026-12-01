@@ -1,0 +1,14 @@
+# What the agent-worker build downloads, and what each must be.
+# Name in the build, sha256, URL. One set for every Fedora release.
+# VSCodium's signing key: it checks the metadata and every package of its
+# repository, which has no per Fedora release path.
+vscodium.asc dbdfd9af3b83b72a24c89160ce7638418142e2cf4736ab53e5061e10070f13c1 https://gitlab.com/paulcarroty/vscodium-deb-rpm-repo/-/raw/master/pub.gpg
+# The sha256 the release's checksums file lists.
+sops e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b https://github.com/getsops/sops/releases/download/v3.13.3/sops-v3.13.3.linux.amd64
+# oc and the kubectl of the same build, one archive. The sha256 the
+# mirror's sha256sum.txt lists. A versioned path: stable/ moves.
+oc.tar.gz 9be0ad418ece7aa19fbb99a9259a800c4d234d08766c9b782eb321659b9c59e8 https://mirror.openshift.com/pub/openshift-v4/clients/ocp/5.0.1/openshift-client-linux-5.0.1.tar.gz
+# OpenCode, MIT: the sha256 GitHub lists for the release asset, and the
+# license of the commit tag v2.4.3 names.
+opencode.tar.gz 1bf509e8055b00693bf14d1623fd74712a7c6c107565e2acf38044944e7535d7 https://github.com/anomalyco/opencode/releases/download/v2.4.3/opencode-linux-x64.tar.gz
+opencode.LICENSE 625f0f619133f89bbbb2abe37369613dfa1885eba1e50d02170deb62bb42cb6b https://raw.githubusercontent.com/anomalyco/opencode/4e517ca4987fd57daffef1b47dd16c31c165b114/LICENSE
