@@ -3,13 +3,16 @@ name: images
 on:
   push:
     branches: [main]
+    # GitHub ignores the paths for tags: a tag builds everything.
     tags: ["v*"]
+    paths-ignore: ["**.md"]
   pull_request:
+    paths-ignore: ["**.md"]
 
 permissions:
   contents: read
   packages: write
-  # The desktop job polls this run's artifacts for the client.
+  # The images job polls this run's artifacts for the client.
   actions: read
 
 concurrency:
@@ -32,49 +35,109 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: make lint
 
-  build:
+  changes:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # All of these sit on base: one job, one local image store. Built
-          # apart, each would get base layers of its own to pull on every node.
-          # The bridge sits on nothing: it is here for its stream test,
-          # which needs this run's desktop. Its source is an image too,
-          # pushed before it: the bridge is GPL and may not be out alone.
-          - targets: base desktop steam apps bridge bridge-source
-            images: deskube-base deskube-desktop deskube-steam deskube-brave deskube-alacritty deskube-evolution deskube-bench deskube-bridge-source deskube-bridge
-          - targets: moonlight-cli
-            images: deskube-moonlight-cli
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # main's last run that succeeded.
+      actions: read
+    outputs:
+      images: ${{ steps.plan.outputs.images }}
+      base: ${{ steps.plan.outputs.base }}
+      build: ${{ steps.plan.outputs.build }}
+      make: ${{ steps.plan.outputs.make }}
+      push: ${{ steps.plan.outputs.push }}
+      pull: ${{ steps.plan.outputs.pull }}
+      client: ${{ steps.plan.outputs.client }}
+      apps: ${{ steps.plan.outputs.apps }}
+      classes: ${{ steps.plan.outputs.classes }}
+      checks: ${{ steps.plan.outputs.checks }}
+      tests: ${{ steps.plan.outputs.tests }}
+      e2e: ${{ steps.plan.outputs.e2e }}
+      bridge_e2e: ${{ steps.plan.outputs.bridge_e2e }}
+      clipboard_e2e: ${{ steps.plan.outputs.clipboard_e2e }}
+      needs_e2e: ${{ steps.plan.outputs.needs_e2e }}
+      windows_e2e: ${{ steps.plan.outputs.windows_e2e }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      # The runner's free disk does not hold three images and their build stages.
-      - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+        with:
+          fetch-depth: 0
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          case $GITHUB_EVENT_NAME/$GITHUB_REF in
+            pull_request/*) since=$PR_BASE ;;
+            # Not the push's before: a run the next push cancelled, or one
+            # that failed, pushed nothing, and the next must build it all.
+            push/refs/heads/main)
+              since=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/images.yaml/runs?branch=main&event=push&status=success&per_page=1" \
+                --jq '.workflow_runs[0].head_sha // empty') || since="" ;;
+            *) since="" ;;
+          esac
+          hack/ci-plan.sh "$since" | tee -a "$GITHUB_OUTPUT"
+
+  # Its image sits on nothing of ours.
+  client:
+    needs: changes
+    if: needs.changes.outputs.client == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Build
         run: >-
-          make ${{ matrix.targets }}
-          TAG="sha-${GITHUB_SHA::7}"
+          make moonlight-cli
           MOONLIGHT_CLI_IMG="$REGISTRY/deskube-moonlight-cli:sha-${GITHUB_SHA::7}"
           BUILD_FLAGS="--label org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY --label org.opencontainers.image.revision=$GITHUB_SHA"
-      # A pull request pushes nothing: the stream test takes the client
-      # from this run.
+      # The stream test takes the client from this run, and its job pushes
+      # it once the test passed.
       - name: Save moonlight-cli
-        if: matrix.targets == 'moonlight-cli'
         run: podman save "$REGISTRY/deskube-moonlight-cli:sha-${GITHUB_SHA::7}" | zstd -T0 -q > moonlight-cli.tar.zst
-      - if: matrix.targets == 'moonlight-cli'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: moonlight-cli
           path: moonlight-cli.tar.zst
           compression-level: 0
           retention-days: 1
           overwrite: true
-      # Not needs: the desktop build would then start after the client's.
+
+  # Every image on base sits in this job: one local image store. Built
+  # apart, each would get base layers of its own to pull on every node.
+  # The bridge sits on nothing: it is here for its stream test, which
+  # needs a desktop. Its source is an image too, pushed before it: the
+  # bridge is GPL and may not be out alone.
+  images:
+    needs: changes
+    if: needs.changes.outputs.images == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # Base and all on it, blender and agent-worker included, with their
+      # build stages: an estimated 35 GB. A public repository's runner had
+      # 87 GB free, 2026-09-17; this frees 17 GB more, should it shrink.
+      - if: needs.changes.outputs.base == 'true'
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+      - name: Build
+        if: needs.changes.outputs.build != ''
+        env:
+          GOALS: ${{ needs.changes.outputs.build }}
+          MAKE_ARGS: ${{ needs.changes.outputs.make }}
+        run: |
+          read -ra goals <<< "$GOALS"
+          read -ra args <<< "$MAKE_ARGS"
+          make "${goals[@]}" "${args[@]}" TAG="sha-${GITHUB_SHA::7}" \
+            BUILD_FLAGS="--label org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY --label org.opencontainers.image.revision=$GITHUB_SHA"
+          df -h /
+      # Not needs: the build here would then start after the client's.
       # The client builds in less time, so its artifact is there by now.
       - name: Wait for moonlight-cli
-        if: contains(matrix.targets, 'desktop')
+        if: needs.changes.outputs.client == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -85,26 +148,51 @@ jobs:
           done
           echo "no moonlight-cli artifact after 20 minutes"
           exit 1
-      - if: contains(matrix.targets, 'desktop')
+      - if: needs.changes.outputs.client == 'true'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: moonlight-cli
-      # No GPU on the runner: this proves the CPU path, pairing, frames
-      # and input, not VAAPI. Before Push, so main pushes no desktop that
-      # does not stream.
-      - name: Stream without a GPU
-        if: contains(matrix.targets, 'desktop')
-        timeout-minutes: 10
+      - name: Load moonlight-cli
+        if: needs.changes.outputs.client == 'true'
         run: |
           zstd -dc moonlight-cli.tar.zst | podman load -q
           rm moonlight-cli.tar.zst
-          RENDER=none IMAGE="$REGISTRY/deskube-desktop:sha-${GITHUB_SHA::7}" hack/run.sh ci 48989
-          WORK="$RUNNER_TEMP/e2e" MOONLIGHT="$REGISTRY/deskube-moonlight-cli:sha-${GITHUB_SHA::7}" hack/e2e.sh ci 48989
+      # What this run did not build, the tests take from main. Pulled here:
+      # inside a test, the pull would eat its timeouts.
+      - name: Images the tests take
+        if: needs.changes.outputs.tests == 'true'
+        env:
+          PULL: ${{ needs.changes.outputs.pull }}
+        run: |
+          ref() {
+            case " $PULL " in
+              *" deskube-$1 "*) echo "$REGISTRY/deskube-$1:main" ;;
+              *) echo "$REGISTRY/deskube-$1:sha-${GITHUB_SHA::7}" ;;
+            esac
+          }
+          {
+            echo "DESKTOP_IMAGE=$(ref desktop)"
+            echo "BRAVE_IMAGE=$(ref brave)"
+            echo "BRIDGE_IMAGE=$(ref bridge)"
+            echo "MOONLIGHT_IMAGE=$(ref moonlight-cli)"
+          } >> "$GITHUB_ENV"
+          for n in $PULL; do podman pull -q "$REGISTRY/$n:main" > /dev/null; done
+      # No GPU on the runner: this proves the CPU path, pairing, frames
+      # and input, not VAAPI. Before Push, so main pushes no desktop and
+      # no client that do not stream.
+      - name: Stream without a GPU
+        if: needs.changes.outputs.e2e == 'true'
+        timeout-minutes: 10
+        run: |
+          RENDER=none IMAGE="$DESKTOP_IMAGE" hack/run.sh ci 48989
+          WORK="$RUNNER_TEMP/e2e" MOONLIGHT="$MOONLIGHT_IMAGE" hack/e2e.sh ci 48989
+          # The next tests would share the runner's CPUs with it.
+          podman stop ci > /dev/null
       # The same desktop as a browser gets it: beside the bridge in one
       # pod, paired over both HTTP APIs, frames counted on the WebSocket.
       # The script prints the logs of a run that fails.
       - name: Stream through the bridge
-        if: contains(matrix.targets, 'bridge')
+        if: needs.changes.outputs.bridge_e2e == 'true'
         timeout-minutes: 10
         env:
           RENDER: none
@@ -122,57 +210,84 @@ jobs:
           # the rate Sunshine repeats a picture at.
           MIN_FPS: 40
         run: |
-          # The first test's desktop would share the runner's CPUs with this one.
-          podman stop ci > /dev/null
-          IMAGE="$REGISTRY/deskube-desktop:sha-${GITHUB_SHA::7}" \
-            BRIDGE="$REGISTRY/deskube-bridge:sha-${GITHUB_SHA::7}" \
+          IMAGE="$DESKTOP_IMAGE" BRIDGE="$BRIDGE_IMAGE" \
             WORK="$RUNNER_TEMP/bridge-e2e" hack/bridge-e2e.sh ci 18080
       # The door's two calls, and what a program of the desktop sees.
       # The script prints the log of a run that fails.
       - name: Copy and paste
-        if: contains(matrix.targets, 'desktop')
+        if: needs.changes.outputs.clipboard_e2e == 'true'
         timeout-minutes: 10
         run: |
-          IMAGE="$REGISTRY/deskube-desktop:sha-${GITHUB_SHA::7}" \
+          IMAGE="$DESKTOP_IMAGE" \
             WORK="$RUNNER_TEMP/clipboard-e2e" hack/clipboard-e2e.sh ci 18091
+      # Ubuntu may refuse user namespaces to a program no AppArmor
+      # profile allows them. A node that gives nestedSandboxes does not.
+      - name: Nested user namespaces
+        if: >-
+          needs.changes.outputs.needs_e2e == 'true' || needs.changes.outputs.windows_e2e == 'true'
+          || needs.changes.outputs.apps != '' || needs.changes.outputs.checks != ''
+        run: |
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
       # Brave needs nestedSandboxes. Without nested user namespaces its
       # session stops at once, with the termination message the operator
       # reads; with them it starts. The script prints the logs of a run
       # that fails.
       - name: An image's needs
-        if: contains(matrix.targets, 'apps')
+        if: needs.changes.outputs.needs_e2e == 'true'
         timeout-minutes: 5
         run: |
-          # Ubuntu may refuse user namespaces to a program no AppArmor
-          # profile allows them. A node that gives nestedSandboxes does not.
-          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
-            sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
-          fi
-          IMAGE="$REGISTRY/deskube-brave:sha-${GITHUB_SHA::7}" \
+          IMAGE="$BRAVE_IMAGE" \
             WORK="$RUNNER_TEMP/needs-e2e" hack/needs-e2e.sh ci
       # A second Brave window is a tab whose title a middle click closes,
-      # and a restart opens one window. Brave runs on the user namespaces
-      # the step above allows. The script prints the logs of a run that
-      # fails.
+      # and a restart opens one window. The script prints the logs of a
+      # run that fails.
       - name: Windows of an app
-        if: contains(matrix.targets, 'apps')
+        if: needs.changes.outputs.windows_e2e == 'true'
         timeout-minutes: 10
         run: |
-          IMAGE="$REGISTRY/deskube-brave:sha-${GITHUB_SHA::7}" \
-            DESKTOP="$REGISTRY/deskube-desktop:sha-${GITHUB_SHA::7}" \
-            hack/windows-e2e.sh ci
+          IMAGE="$BRAVE_IMAGE" DESKTOP="$DESKTOP_IMAGE" hack/windows-e2e.sh ci
+      # An image of one app streams its first app: proven served, not only
+      # built. 1 fps: no app here draws a moving picture.
+      - name: Stream each app
+        if: needs.changes.outputs.apps != ''
+        timeout-minutes: 20
+        env:
+          APPS: ${{ needs.changes.outputs.apps }}
+        run: |
+          for a in $APPS; do
+            img=$REGISTRY/deskube-$a:sha-${GITHUB_SHA::7}
+            app=$(podman run --rm --entrypoint cat "$img" /etc/deskube/apps.json | jq -r '.apps[0].name')
+            RENDER=none IMAGE="$img" hack/run.sh "ci-$a" 49089 > /dev/null
+            if ! APP="$app" MIN_FPS=1 WORK="$RUNNER_TEMP/e2e-$a" MOONLIGHT="$MOONLIGHT_IMAGE" hack/e2e.sh "ci-$a" 49089; then
+              podman logs --tail 50 "ci-$a" || true
+              exit 1
+            fi
+            podman rm -f "ci-$a" > /dev/null
+          done
+      # The test of an image no step above streams: <image>/check.sh.
+      - name: Checks of the images
+        if: needs.changes.outputs.checks != ''
+        timeout-minutes: 20
+        env:
+          CHECKS: ${{ needs.changes.outputs.checks }}
+        run: |
+          for d in $CHECKS; do
+            IMAGE="$REGISTRY/deskube-$d:sha-${GITHUB_SHA::7}" "$d/check.sh"
+          done
       - name: Logs of the stream test
-        if: failure() && contains(matrix.targets, 'desktop')
+        if: failure() && needs.changes.outputs.e2e == 'true'
         run: |
           podman logs ci || true
           podman exec ci cat /home/desk/.config/sunshine/sunshine.log || true
           tail -n 50 "$RUNNER_TEMP"/e2e/*.log || true
       # Pull requests build to prove the images still build, and push nothing.
       - name: Push
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && needs.changes.outputs.push != ''
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          IMAGES: ${{ matrix.images }}
+          IMAGES: ${{ needs.changes.outputs.push }}
         run: |
           echo "$TOKEN" | podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           SHA=sha-${GITHUB_SHA::7}
@@ -186,4 +301,68 @@ jobs:
             podman tag "$img:$SHA" "$img:$MOVING"
             podman push "$img:$MOVING"
             echo "$img@$(cat digest)" >> "$GITHUB_STEP_SUMMARY"
+            echo "$n $(cat digest)" >> "$RUNNER_TEMP/digests"
           done
+      # One VdiClass per desktop image, on the digest just pushed.
+      - name: Classes
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          CLASSES: ${{ needs.changes.outputs.classes }}
+        run: |
+          {
+            echo "# DeskuBe images $GITHUB_REF_NAME: one VdiClass per desktop image, pinned by digest."
+            for d in $CLASSES; do
+              digest=$(awk -v n="deskube-$d" '$1 == n { print $2 }' "$RUNNER_TEMP/digests")
+              [ -n "$digest" ] || { echo "deskube-$d: no digest pushed" >&2; exit 1; }
+              needs=$(podman image inspect --format '{{ index .Labels "vdi.desku.be/needs" }}' "$REGISTRY/deskube-$d:sha-${GITHUB_SHA::7}")
+              printf '%s\n' --- \
+                "apiVersion: vdi.desku.be/v1alpha1" \
+                "kind: VdiClass" \
+                "metadata:" \
+                "  name: $d" \
+                "spec:" \
+                "  image: $REGISTRY/deskube-$d@$digest" \
+                "  idleTimeout: 1h" \
+                "  resources:" \
+                "    requests:" \
+                "      cpu: \"2\"" \
+                "      memory: 4Gi" \
+                "    limits:" \
+                "      memory: 4Gi"
+              if [ "$d" = steam ]; then
+                echo "      # Steam needs a GPU: add yours here, by its device plugin's resource name."
+              fi
+              # The label names the spec fields the image needs true.
+              IFS=, read -ra fields <<< "$needs"
+              for f in "${fields[@]}"; do echo "  $f: true"; done
+            done
+          } > classes.yaml
+          cat classes.yaml
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: classes
+          path: classes.yaml
+          retention-days: 1
+
+  # The one job that writes to the repository.
+  release:
+    needs: images
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: classes
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+              --title "$GITHUB_REF_NAME" \
+              --notes "classes.yaml: one VdiClass per desktop image of this tag, each pinned by digest."
+          gh release upload "$GITHUB_REF_NAME" classes.yaml --repo "$GITHUB_REPOSITORY" --clobber

@@ -17,7 +17,7 @@ images by name; everything about building and proving them is here.
 | `bridge/`            | `ghcr.io/epheo/deskube-bridge`           | moonlight-web-stream beside a desktop: the stream in a browser |
 | `bridge/`            | `ghcr.io/epheo/deskube-bridge-source`    | the source of that bridge in one archive, as its license asks |
 | `moonlight-cli/`     | `ghcr.io/epheo/deskube-moonlight-cli`    | headless Moonlight that counts frames, for tests  |
-| `hack/`              |                                          | run an image with podman, stream to it, drive it  |
+| `hack/`              |                                          | run an image with podman, stream to it, drive it; what CI builds |
 
 Rules: the newest Fedora release, not a pinned one; Wayland only, no
 Xorg (Xwayland only inside gamescope); no file capabilities, no
@@ -27,19 +27,34 @@ in `base/pins` and `steam/pins`: when `fedora:latest` moves on, the
 build stops until the new release's lines are there.
 `brave/pins` holds Brave's signing keys, for every Fedora release.
 
-CI builds every image for each pull request and pushes them from main,
-tagged `main` and `sha-<first 7 characters of the commit>`.
+CI builds and tests what a change touches; `hack/ci-plan.sh` says what:
+
+- A pull request builds the images its diff touches, and pushes nothing.
+- main pushes what changed since its last run that succeeded, tagged `main` and `sha-<first 7 characters of the commit>`.
+- A tag `v<version>` builds and pushes every image, tagged `<version>` too.
+- A change to `base/`, `hack/`, the Makefile or `.github/workflows/images.yaml` changes every image. Docs alone start no run.
+- An image is rebuilt when its parent is: the image its Containerfile's `ARG BASE` names.
+  With its parent unchanged, it builds on the parent's `main`.
+- A test takes main's image of what the run did not build.
+
 Each run also lints with `make lint`: shellcheck, hadolint, actionlint.
-And the new desktop streams to the new moonlight-cli through
-`hack/e2e.sh`, on the CPU: the runner has no GPU.
-Main pushes no desktop that fails it.
-The same desktop then streams a moving picture through the new bridge, `hack/bridge-e2e.sh`.
-Main pushes neither when that fails.
-Then text goes in and out of its clipboard, `hack/clipboard-e2e.sh`, and main pushes no desktop that fails it.
-Brave must stop without nested user namespaces and say why, then start with them, `hack/needs-e2e.sh`; main pushes none of these images when it fails.
-A second Brave window must be a tab a middle click on its title closes, and a restart must open one window, `hack/windows-e2e.sh`; main pushes none of these images when it fails.
+Each test runs when an image it uses changed, and main pushes nothing of a run that fails one:
+
+- The desktop streams to moonlight-cli through `hack/e2e.sh`, on the CPU: the runner has no GPU.
+- The desktop streams a moving picture through the bridge, `hack/bridge-e2e.sh`.
+- Text goes in and out of the desktop's clipboard, `hack/clipboard-e2e.sh`.
+- Brave must stop without nested user namespaces and say why, then start with them, `hack/needs-e2e.sh`.
+- A second Brave window must be a tab a middle click on its title closes, and a restart must open one window, `hack/windows-e2e.sh`.
+- Each image of one app streams its first app, `hack/e2e.sh` with `MIN_FPS=1`.
+- An image with an `ARG BASE` and a `check.sh` of its own: CI runs that with `IMAGE` set to the image it built, nested user namespaces allowed.
+
 Locally `make moonlight-cli` tags it `moonlight-cli`, the name the
 tests run.
+
+The GitHub release of a tag `v<version>` carries `classes.yaml`: one VdiClass per desktop image, each on the digest the tag pushed.
+Each asks 2 CPUs and 4Gi, limits memory to 4Gi, and stops a desktop idle for 1h.
+An admin applies it, or copies the classes they offer into git.
+Steam's class asks no GPU: the admin adds theirs, by its device plugin's resource name.
 
     make desktop moonlight-cli       # desktop builds base first
     make lint                        # the linters CI runs, in containers
