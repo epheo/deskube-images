@@ -1,0 +1,35 @@
+<?xml version="1.0"?>
+<!--
+  Mouse first: in a browser tab the person's own system takes the Super
+  key, so nothing here needs it.
+-->
+<labwc_config>
+  <keyboard>
+    <!-- labwc's defaults less those on Super: any keybind here replaces them all. -->
+    <keybind key="A-Tab">
+      <action name="NextWindow" />
+    </keybind>
+    <keybind key="A-S-Tab">
+      <action name="PreviousWindow" />
+    </keybind>
+    <keybind key="A-F4">
+      <action name="Close" />
+    </keybind>
+    <keybind key="A-Space">
+      <action name="ShowMenu" menu="client-menu" atCursor="no" />
+    </keybind>
+  </keyboard>
+  <mouse>
+    <default />
+    <!-- A left click on the desktop opens no menu, as on other desktops. -->
+    <context name="Root">
+      <mousebind button="Left" action="Press" />
+    </context>
+    <!-- As in the images of one app. -->
+    <context name="Title">
+      <mousebind button="Middle" action="Click">
+        <action name="Close" />
+      </mousebind>
+    </context>
+  </mouse>
+</labwc_config>

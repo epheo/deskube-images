@@ -1,0 +1,3 @@
+#!/bin/sh
+swaybg -c '#1e2030' &
+waybar -c /etc/deskube/waybar/config.jsonc -s /etc/deskube/waybar/style.css &

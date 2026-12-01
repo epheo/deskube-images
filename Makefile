@@ -35,7 +35,7 @@ base: ## Build the base image: compositor, Sunshine, the shim, nothing to reach.
 	$(CONTAINER_TOOL) build $(BUILD_FLAGS) -t $(BASE_IMG) base
 
 .PHONY: desktop
-desktop: base ## Build the desktop image: sway with its keys, a terminal, Chromium.
+desktop: base ## Build the desktop image: labwc, a panel, a terminal, Chromium, LibreOffice, Evolution.
 	$(CONTAINER_TOOL) build $(BUILD_FLAGS) -t $(DESKTOP_IMG) --build-arg BASE=$(BASE_IMG) desktop
 
 .PHONY: steam

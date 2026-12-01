@@ -1,0 +1,2 @@
+# labwc reads no GTK setting, and the apps draw Adwaita's pointer.
+XCURSOR_THEME=Adwaita

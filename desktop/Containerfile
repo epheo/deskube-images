@@ -1,21 +1,33 @@
-# A desktop on the base image: sway with the keys most people expect
-# from it, a terminal, a launcher, Chromium. Wayland only: Fedora's
-# Chromium runs on Wayland by itself when WAYLAND_DISPLAY is set, and
-# its sandbox needs user namespaces, which the launcher must allow as
-# for Steam (podman does; the operator's nestedSandboxes on a cluster).
+# An office desktop on the base image, driven by the mouse: labwc's
+# floating windows with title bars, a panel with an apps menu and the
+# open windows, a terminal, Chromium, LibreOffice and Evolution.
+# Wayland only: Fedora's Chromium runs on Wayland by itself when
+# WAYLAND_DISPLAY is set, and its sandbox needs user namespaces, which
+# the launcher must allow as for Steam (podman does; the operator's
+# nestedSandboxes on a cluster).
 ARG BASE=ghcr.io/epheo/deskube-base:main
 FROM ${BASE}
+# desk-session starts it in place of the base's sway.
+ENV DESKUBE_COMPOSITOR=labwc
 USER 0
-# The launcher lists desktop entries; a second Sunshine or foot's server
-# mode are not for the user to start. Chromium: no keyring in the pod,
-# no first run page, and Wayland whatever the session variables say.
-RUN dnf -y install foot fuzzel chromium && dnf clean all \
-    && rm -f /usr/share/applications/dev.lizardbyte.app.Sunshine*.desktop \
-         /usr/share/applications/foot-server.desktop /usr/share/applications/footclient.desktop \
+# labwc has no IPC: wlr-randr sets the output's mode. wayland-info is how
+# hack/e2e.sh reads labwc's seat. LibreOffice draws with GTK 3: its X11
+# plugin would need Xwayland. Chromium: no keyring in the pod, no first
+# run page, and Wayland whatever the session variables say.
+RUN dnf -y install --exclude=xorg-x11-server-Xwayland \
+      labwc waybar wlr-randr wayland-utils foot chromium \
+      libreoffice-writer libreoffice-calc libreoffice-impress libreoffice-gtk3 \
+      evolution gnome-keyring gcr adwaita-sans-fonts \
+    && dnf clean all \
     && printf '%s\n' 'CHROMIUM_FLAGS+=" --ozone-platform=wayland --password-store=basic --no-first-run"' \
          >> /etc/chromium/chromium.conf
+
+# Same reason as in the base image; gnome-keyring ships CAP_IPC_LOCK.
+RUN getcap -r /usr 2>/dev/null | cut -d' ' -f1 | xargs -r -n1 setcap -r
+
 # Chromium's policy, in rootfs/etc/chromium/policies: no pop-up a site
 # opens on its own. What it opens at start stays the person's choice: a
 # desktop's person starts it, unlike Brave in the brave image.
 COPY rootfs/ /
+RUN glib-compile-schemas /usr/share/glib-2.0/schemas
 USER 1000

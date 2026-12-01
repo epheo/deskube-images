@@ -1,0 +1,35 @@
+{
+  "layer": "top",
+  "position": "bottom",
+  "modules-left": ["custom/apps", "wlr/taskbar"],
+  "modules-right": ["clock"],
+  // Apps start from this menu, not from on-click: waybar stops what
+  // on-click started when it exits. labwc's menu.xml lists the same apps.
+  "custom/apps": {
+    "format": "Apps",
+    // Draws the text once: with no exec, nothing else would.
+    "interval": "once",
+    "tooltip": false,
+    "menu": "on-click",
+    "menu-file": "/etc/deskube/waybar/apps.xml",
+    "menu-actions": {
+      "terminal": "foot",
+      "chromium": "chromium-browser",
+      "writer": "libreoffice --writer",
+      "calc": "libreoffice --calc",
+      "impress": "libreoffice --impress",
+      "evolution": "evolution"
+    }
+  },
+  "wlr/taskbar": {
+    "format": "{icon} {name}",
+    "icon-size": 18,
+    "tooltip-format": "{title}",
+    "on-click": "minimize-raise",
+    "on-click-middle": "close"
+  },
+  "clock": {
+    "format": "{:%a %d %b  %H:%M}",
+    "tooltip": false
+  }
+}

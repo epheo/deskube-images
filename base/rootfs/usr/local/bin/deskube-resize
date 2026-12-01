@@ -23,7 +23,14 @@ for v in "$W" "$H" "$HZ"; do
   case "$v" in ''|*[!0-9]*) log "incomplete request (W='$W' H='$H' HZ='$HZ')"; exit 0;; esac
 done
 
-if swaymsg output "$OUT" mode "${W}x${H}@${HZ}Hz" >/dev/null 2>&1; then
+# labwc has no IPC: wlr-randr speaks output management.
+mode() {
+  case ${DESKUBE_COMPOSITOR:-sway} in
+    labwc) wlr-randr --output "$OUT" --custom-mode "$1" ;;
+    *) swaymsg output "$OUT" mode "$1" ;;
+  esac
+}
+if mode "${W}x${H}@${HZ}Hz" >/dev/null 2>&1; then
   log "set ${W}x${H}@${HZ} on $OUT ($WHY)"
 else
   log "cannot set ${W}x${H}@${HZ} on $OUT ($WHY)"
