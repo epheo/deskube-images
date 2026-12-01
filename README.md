@@ -157,7 +157,8 @@ Not run: an NVIDIA GPU, a cluster, and Brave with `nestedSandboxes`.
   sway's config draws none on a lone window.
 - Its preferences, file browser and render windows name the main window their parent: sway floats them over it, with a title.
   A middle click on that title closes one.
-- It tries OpenGL first, then Vulkan.
+- It runs on OpenGL: `--gpu-backend opengl` in its apps.json.
+  Its Vulkan backend crashed at start in the shader compiler (SPIRV-Tools, through shaderc), on hetznet with no GPU, 2026-12-01; on OpenGL it stays up.
 - Left out: its weak dependencies, 0.91 GB, 0.82 GB of it PROJ's map projection data.
 - Left out: 2.36 GB of static archives from ROCm's compiler, which its required rocm-hip-devel brings. Nothing loads them at run time.
 
@@ -169,7 +170,9 @@ Blender adds about 2.1 GB to the base's 1.36 GB:
     other libraries            0.85 GB   OpenImageIO, OpenVDB, USD and Embree among them
 
 Not run here, where no container runs: the build and a stream to it; CI runs both, on the CPU.
-Its stream test counts frames, which a black output sends too: it does not show Blender drew.
+Its stream test counts frames, which a black output sends too.
+`blender/check.sh`, which CI runs, starts it as apps.json says and needs it up 40 s later: no crash file, no restart, its window on the output.
+Run on hetznet, no GPU: up on OpenGL.
 Not run anywhere yet: a GPU, Blender's own windows in a stream, Cycles on HIP.
 
 `bench/` runs glmark2-es2-wayland fullscreen with `--run-forever`, for counting frames under load.
