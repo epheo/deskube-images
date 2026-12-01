@@ -80,6 +80,7 @@ check runs "oc version --client" oc version --client
 check runs "kubectl version --client" kubectl version --client
 check runs "sops --version" env SOPS_DISABLE_VERSION_CHECK=1 sops --version
 check runs "opencode --version" opencode --version
+check runs "claude --version" claude --version
 check silent "no file capabilities under /usr" getcap -r /usr
 check silent "nothing setuid under /usr/share/codium" find /usr/share/codium -perm -4000
 if out=$(session 2>&1); then

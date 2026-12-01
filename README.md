@@ -494,7 +494,7 @@ It adds, to all the desktop holds:
 - Secrets: age, sops.
 - Documents: pandoc, GraphicsMagick, asciinema.
 - bubblewrap and socat: agents run their commands in sandboxes built on them.
-- OpenCode.
+- OpenCode and Claude Code.
 
 The panel's Apps menu and the right click on the desktop list VSCodium and Alacritty first, then the desktop's apps.
 The build adds them to the desktop's two menus, and stops when either has changed shape.
@@ -506,12 +506,19 @@ From outside Fedora, each by sha256 in `agent-worker/pins`:
 - oc 5.0.1 and the kubectl of the same archive: the sha256 the mirror's `sha256sum.txt` lists.
 - OpenCode 2.4.3, MIT: the sha256 GitHub lists for the release asset.
   Its license, from the tag's commit, is in `/usr/share/licenses/opencode`.
+- Claude Code 2.1.330, as Anthropic publishes it: the sha256 Anthropic's manifest for that version lists for linux-x64.
+  The manifest is signed with Anthropic's release key.
 
 The coding agents sit in `/usr/local/bin`, outside the home: they work offline and on the first start.
 How each stays current:
 
 - OpenCode: `opencode upgrade --method curl` once puts a copy in `~/.opencode/bin`; `opencode upgrade` then updates that copy.
   Without `--method` it stops: no package manager it knows installed the image's copy.
+- Claude Code: `claude install latest` once puts a copy in `~/.local/bin`, which then updates itself.
+
+Claude Code is preinstalled, unmodified: the image adds no settings, key or token, and leaves every way to sign in as it is.
+Each person signs in with their own Claude account or Anthropic API key, and their use is billed to them.
+Anthropic's terms for it: https://code.claude.com/docs/en/legal-and-compliance
 
 The home is a volume; what a person or an agent installs goes there:
 
@@ -550,25 +557,26 @@ Size, from each package's installed size and each download, over a desktop with 
 
     VSCodium                    0.63 GB
     gcc, clang, LLVM            0.62 GB
+    Claude Code                 0.38 GB
     OpenCode                    0.28 GB
     pandoc                      0.22 GB
     Go                          0.20 GB
     Node.js                     0.18 GB
     oc and kubectl              0.14 GB
-    in all                      3.0 GB
+    in all                      3.4 GB
 
 `agent-worker/check.sh` runs the image as a pod with `nestedSandboxes` runs it: an arbitrary UID in group 0, no capability, podman's seccomp filter, `/proc` unmasked.
 It checks:
 
 - bubblewrap builds a sandbox with its own user, PID and network namespaces and its own `/proc`.
-- codium, oc, kubectl, sops and opencode start and print their version.
+- codium, oc, kubectl, sops, opencode and claude start and print their version.
 - No file under `/usr` has file capabilities, and nothing under `/usr/share/codium` is setuid.
 - The session starts: labwc, its panel and both menus, and neither reports a config error.
 
     make agent-worker                # builds base and desktop first
     IMAGE=ghcr.io/epheo/deskube-agent-worker:main agent-worker/check.sh
 
-Not run: the build, the image, `check.sh`, VSCodium on Wayland, an agent's sandbox in a pod, `opencode upgrade` from the image's copy, a cluster.
+Not run: the build, the image, `check.sh`, VSCodium on Wayland, an agent's sandbox in a pod, `opencode upgrade` and `claude install` from the image's copies, a cluster.
 
 ## The web bridge
 

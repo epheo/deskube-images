@@ -34,6 +34,7 @@ RUN mkdir /tmp/dl && cd /tmp/dl \
     && tar -xzf oc.tar.gz --no-same-owner -C /usr/local/bin oc kubectl \
     && tar -xzf opencode.tar.gz --no-same-owner -C /usr/local/bin opencode \
     && install -D -m 0644 opencode.LICENSE /usr/share/licenses/opencode/LICENSE \
+    && install -m 0755 claude /usr/local/bin/claude \
     && cd / && rm -rf /tmp/dl /tmp/pins
 
 # Same reason as in the base image; dumpcap ships CAP_NET_RAW and CAP_NET_ADMIN.
