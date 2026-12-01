@@ -7,6 +7,9 @@
 # nestedSandboxes on a cluster).
 ARG BASE=ghcr.io/epheo/deskube-base:main
 FROM ${BASE}
+# desk-session reads the variable, whoever inspects the image the label.
+ENV DESKUBE_NEEDS=nestedSandboxes
+LABEL vdi.desku.be/needs=$DESKUBE_NEEDS
 # desk-session starts it in place of the base's sway.
 ENV DESKUBE_COMPOSITOR=labwc
 USER 0
