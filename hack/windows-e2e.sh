@@ -5,8 +5,10 @@
 #   that title closes it.
 # - A person chose to continue where they left off, and the pod restarts
 #   with two windows open: Brave starts with one.
-# - sway validates the base's config and the desktop's. Both policy
-#   files parse, in the directory each browser's binary names.
+# - sway validates the base's config. The desktop starts labwc on its
+#   own: no config error shown, panel and background up, the output at
+#   its default mode. Both policy files parse, in the directory each
+#   browser's binary names.
 # No GPU. Brave needs nested user namespaces. KEEP=1 leaves the
 # container and its home.
 set -euo pipefail
@@ -29,7 +31,7 @@ DBUS_SESSION_BUS_ADDRESS=$(cat "$XDG_RUNTIME_DIR/bus.address") && export DBUS_SE
 exec "$@"'
 
 remove() {
-  podman rm -f -t 0 "$NAME" > /dev/null 2>&1 || true
+  podman rm -f -t 0 "$NAME" "$NAME-desktop" > /dev/null 2>&1 || true
   podman volume rm -f "$NAME-home" > /dev/null 2>&1 || true
 }
 finish() {
@@ -54,6 +56,36 @@ validate() {
     exec sway --validate -c /etc/deskube/sway.config' \
     || { echo "$1: sway rejects /etc/deskube/sway.config"; exit 1; }
 }
+# Waits up to 90 s for Sunshine in the container $1.
+answers() {
+  for _ in $(seq 1 90); do
+    podman exec "$1" curl -s -o /dev/null -m 2 http://127.0.0.1:47989/serverinfo && return 0
+    [ "$(podman inspect --format '{{ .State.Running }}' "$1")" = true ] || { echo "the session exited"; return 1; }
+    sleep 1
+  done
+  echo "Sunshine did not answer in 90 s"; return 1
+}
+# labwc has no check mode. It shows labnag for an error in rc.xml or
+# menu.xml, and waybar warns of a menu it cannot build.
+desktop() {
+  local name=$NAME-desktop log
+  podman run -d --name "$name" "${RESTRICTED[@]}" "$DESKTOP" > /dev/null
+  answers "$name" || { podman logs --tail 20 "$name"; exit 1; }
+  # Enough for waybar to build its menu.
+  sleep 5
+  log=$(podman exec "$name" cat "/tmp/run-$DESK_UID/labwc.log")
+  for p in labwc swaybg waybar; do
+    podman exec "$name" pgrep -x "$p" > /dev/null || { echo "$DESKTOP: no $p"; echo "$log"; exit 1; }
+  done
+  if podman exec "$name" pgrep -x labnag > /dev/null \
+    || grep -E 'Menu popup not activated|not found in builder file' <<< "$log"; then
+    echo "$DESKTOP: a config error"; echo "$log"; exit 1
+  fi
+  # wlr-randr's way, which deskube-resize takes for every stream on labwc.
+  grep -q -F 'set 1920x1080@60 on HEADLESS-1 (reset)' <<< "$(podman logs "$name" 2>&1)" \
+    || { echo "$DESKTOP: the output did not take 1920x1080@60"; podman logs --tail 20 "$name"; exit 1; }
+  podman rm -f -t 0 "$name" > /dev/null
+}
 # $2 is the policy directory of the browser whose binary is $3, $4 the
 # policies the README lists for it.
 policies() {
@@ -64,8 +96,9 @@ policies() {
     || { echo "$1: $3 does not name $2"; exit 1; }
 }
 validate "$IMAGE"
-validate "$DESKTOP"
-echo "sway takes both configs"
+echo "sway takes the base's config"
+desktop
+echo "labwc starts the desktop: no config error, panel and background up, the output at 1920x1080@60"
 policies "$IMAGE" /etc/brave/policies /opt/brave.com/brave/brave \
   '{"DefaultPopupsSetting": 2, "RestoreOnStartup": 5}'
 # The desktop's person starts Chromium, and chooses what it opens.
@@ -78,12 +111,7 @@ echo "both policy files parse, in the directory each browser names"
 start() {
   podman run -d --name "$NAME" --hostname "$NAME" "${RESTRICTED[@]}" --shm-size 1g \
     -v "$NAME-home:/home/desk" "$IMAGE" > /dev/null
-  for _ in $(seq 1 90); do
-    podman exec "$NAME" curl -s -o /dev/null -m 2 http://127.0.0.1:47989/serverinfo && return 0
-    [ "$(podman inspect --format '{{ .State.Running }}' "$NAME")" = true ] || { echo "the session exited"; return 1; }
-    sleep 1
-  done
-  echo "Sunshine did not answer in 90 s"; return 1
+  answers "$NAME"
 }
 session() { podman exec "$NAME" sh -c "$ENV" sh "$@"; }
 launch() { podman exec -d "$NAME" sh -c "$ENV" sh deskube-app deskube-brave; }

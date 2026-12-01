@@ -53,7 +53,7 @@ podman run --rm --security-opt label=disable -v "$PWD/clipboard:/src:ro" -v "$WO
 
 desk() { podman exec "$NAME" "$@"; }
 # A program of the session: its Wayland socket and runtime directory.
-session() { podman exec -i -e XDG_RUNTIME_DIR="/tmp/run-$DESK_UID" -e WAYLAND_DISPLAY=wayland-1 "$NAME" "$@"; }
+session() { podman exec -i -e XDG_RUNTIME_DIR="/tmp/run-$DESK_UID" -e WAYLAND_DISPLAY="$WL" "$NAME" "$@"; }
 # wl-copy leaves a child that owns the clipboard and keeps stderr open.
 copy() { session sh -c 'exec wl-copy "$@" 2> /dev/null' wl-copy "$@"; }
 paste() { session wl-paste --no-newline --type 'text/plain;charset=utf-8'; }
@@ -70,6 +70,8 @@ up() {
 agent() { desk pgrep -f '^deskube-clipboard$'; }
 
 up curl -sf -m 2 -X POST "$URL/get"
+# sway skips wayland-0, labwc takes it.
+WL=$(desk ls "/tmp/run-$DESK_UID" | grep -x -E 'wayland-[0-9]+' | head -1) || { echo "no Wayland socket in the session"; exit 1; }
 ON=$(desk ss -ltnH 'sport = :8091' | awk '{ print $4 }')
 [ "$ON" = 0.0.0.0:8091 ] || { echo "the agent listens on $ON, not on all IPv4 addresses"; exit 1; }
 echo "the agent answers on $ON"
@@ -142,7 +144,7 @@ podman cp "$WORK/owner" "$NAME:/tmp/owner"
 # The owner's two types, no other: wl-copy offers five.
 owned() { [ "$(session wl-paste --list-types | sort | tr '\n' ' ')" = "text/plain text/plain;charset=utf-8 " ]; }
 own() {
-  podman exec -d -e XDG_RUNTIME_DIR="/tmp/run-$DESK_UID" -e WAYLAND_DISPLAY=wayland-1 "$NAME" /tmp/owner "$1" > /dev/null
+  podman exec -d -e XDG_RUNTIME_DIR="/tmp/run-$DESK_UID" -e WAYLAND_DISPLAY="$WL" "$NAME" /tmp/owner "$1" > /dev/null
   up owned
 }
 own endless

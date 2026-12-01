@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <object class="GtkMenu" id="menu">
+    <child>
+      <object class="GtkMenuItem" id="terminal">
+        <property name="label">Terminal</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkMenuItem" id="chromium">
+        <property name="label">Chromium</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkSeparatorMenuItem" id="separator-office" />
+    </child>
+    <child>
+      <object class="GtkMenuItem" id="writer">
+        <property name="label">LibreOffice Writer</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkMenuItem" id="calc">
+        <property name="label">LibreOffice Calc</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkMenuItem" id="impress">
+        <property name="label">LibreOffice Impress</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkSeparatorMenuItem" id="separator-mail" />
+    </child>
+    <child>
+      <object class="GtkMenuItem" id="evolution">
+        <property name="label">Evolution</property>
+      </object>
+    </child>
+  </object>
+</interface>

@@ -1,0 +1,50 @@
+<?xml version="1.0"?>
+<openbox_menu>
+  <!--
+    A right click on the desktop. labwc's own ends with Exit, which ends
+    the session. The panel's menu, /etc/deskube/waybar/apps.xml, lists
+    the same apps.
+  -->
+  <menu id="root-menu">
+    <item label="Terminal" icon="foot">
+      <action name="Execute" command="foot" />
+    </item>
+    <item label="Chromium" icon="chromium-browser">
+      <action name="Execute" command="chromium-browser" />
+    </item>
+    <separator />
+    <item label="LibreOffice Writer" icon="libreoffice-writer">
+      <action name="Execute" command="libreoffice --writer" />
+    </item>
+    <item label="LibreOffice Calc" icon="libreoffice-calc">
+      <action name="Execute" command="libreoffice --calc" />
+    </item>
+    <item label="LibreOffice Impress" icon="libreoffice-impress">
+      <action name="Execute" command="libreoffice --impress" />
+    </item>
+    <separator />
+    <item label="Evolution" icon="evolution">
+      <action name="Execute" command="evolution" />
+    </item>
+    <separator />
+    <menu id="client-list-combined-menu" label="Windows" />
+  </menu>
+  <!--
+    A window's menu. No Decorations: a window without its title bar has
+    no way back by mouse. No Fullscreen: no key leaves it.
+  -->
+  <menu id="client-menu">
+    <item label="Minimize">
+      <action name="Iconify" />
+    </item>
+    <item label="Maximize">
+      <action name="ToggleMaximize" />
+    </item>
+    <item label="Always on Top">
+      <action name="ToggleAlwaysOnTop" />
+    </item>
+    <item label="Close">
+      <action name="Close" />
+    </item>
+  </menu>
+</openbox_menu>

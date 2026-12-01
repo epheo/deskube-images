@@ -135,26 +135,49 @@ else
   ENCODER=${DESKUBE_ENCODER:-software}
   CAPTURE=${DESKUBE_CAPTURE:-portal}
 fi
+COMPOSITOR=${DESKUBE_COMPOSITOR:-sway}
+case $COMPOSITOR in
+  sway|labwc) ;;
+  *) echo "desk-session: DESKUBE_COMPOSITOR=$COMPOSITOR is not sway or labwc, using sway"; COMPOSITOR=sway ;;
+esac
+# deskube-resize, which Sunshine runs, reads it.
+export DESKUBE_COMPOSITOR="$COMPOSITOR"
 # Sunshine names its portal token file after XDG_SESSION_DESKTOP.
-export XDG_CURRENT_DESKTOP=sway XDG_SESSION_DESKTOP=sway XDG_SESSION_TYPE=wayland
-sway -c /etc/deskube/sway.config > "$XDG_RUNTIME_DIR/sway.log" 2>&1 &
-SWAY_PID=$!
-KEEP="$KEEP $SWAY_PID"
+export XDG_SESSION_DESKTOP="$COMPOSITOR" XDG_SESSION_TYPE=wayland
+case $COMPOSITOR in
+  sway)
+    export XDG_CURRENT_DESKTOP=sway
+    sway -c /etc/deskube/sway.config > "$XDG_RUNTIME_DIR/sway.log" 2>&1 & ;;
+  labwc)
+    # labwc's own default: the portal reads labwc-portals.conf, then wlroots'.
+    export XDG_CURRENT_DESKTOP=labwc:wlroots
+    # -C: the image's config, not one left in the home.
+    labwc -C /etc/deskube/labwc > "$XDG_RUNTIME_DIR/labwc.log" 2>&1 & ;;
+esac
+COMPOSITOR_PID=$!
+KEEP="$KEEP $COMPOSITOR_PID"
 for _ in $(seq 1 50); do
   # shellcheck disable=SC2010
   WL=$(ls "$XDG_RUNTIME_DIR" 2>/dev/null | grep -E '^wayland-[0-9]+$' | head -1)
   [ -n "$WL" ] && break
   sleep 0.2
 done
-[ -n "${WL:-}" ] || { echo "compositor did not start"; cat "$XDG_RUNTIME_DIR/sway.log"; exit 1; }
+[ -n "${WL:-}" ] || { echo "compositor did not start"; cat "$XDG_RUNTIME_DIR/$COMPOSITOR.log"; exit 1; }
 export WAYLAND_DISPLAY="$WL"
-# sway only exports its socket to its own children; deskube-resize needs it.
-# shellcheck disable=SC2012
-SWAYSOCK=$(ls "$XDG_RUNTIME_DIR"/sway-ipc.*.sock 2>/dev/null | head -1)
-export SWAYSOCK
 # The portal is started by the bus, which came up before the compositor
 # and knows nothing of its socket.
-dbus-update-activation-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE SWAYSOCK
+case $COMPOSITOR in
+  sway)
+    # sway only exports its socket to its own children; deskube-resize needs it.
+    # shellcheck disable=SC2012
+    SWAYSOCK=$(ls "$XDG_RUNTIME_DIR"/sway-ipc.*.sock 2>/dev/null | head -1)
+    export SWAYSOCK
+    dbus-update-activation-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE SWAYSOCK ;;
+  labwc)
+    dbus-update-activation-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE
+    # labwc keeps no output config: its headless output starts at 1280x720.
+    deskube-resize reset ;;
+esac
 
 # Sunshine rejects web UI writes from origins it does not know, and by
 # default it only knows localhost. Allow this desktop's own addresses,
@@ -268,7 +291,7 @@ SHIM=/usr/lib64/libdeskube-uinput.so
 # a value not known: not started at all.
 case ${DESKUBE_CLIPBOARD:-off} in
   on)
-    while kill -0 "$SWAY_PID" 2> /dev/null; do
+    while kill -0 "$COMPOSITOR_PID" 2> /dev/null; do
       deskube-clipboard
       echo "desk-session: the clipboard agent exited with $?, starting it again"
       sleep 1
@@ -280,14 +303,14 @@ esac
 # Sunshine is not the session. When it hangs or dies, the desktop and
 # what runs in it stay, and Sunshine is started again. It is killed when
 # it does not open its port: that is how a stuck capture shows.
-while kill -0 "$SWAY_PID" 2> /dev/null; do
+while kill -0 "$COMPOSITOR_PID" 2> /dev/null; do
   # With capture portal and no token file, Sunshine asks the portal for a
   # restore token, then restarts itself by execv, in the same PID.
   # xdg-desktop-portal-wlr 0.9 hands out none by default, so it restarted
   # forever. An empty file counts as saved and asks for none.
   # Sunshine deletes it itself (a failed probe, the web UI's token reset),
   # so it is put back for as long as this Sunshine runs.
-  TOKEN=$CONF_DIR/portal_token.sway
+  TOKEN=$CONF_DIR/portal_token.$COMPOSITOR
   if [ "$CAPTURE" = portal ]; then : >> "$TOKEN"; fi
   LD_PRELOAD="$SHIM" sunshine "$CONF_DIR/sunshine.conf" &
   PID=$!
