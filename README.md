@@ -13,6 +13,7 @@ images by name; everything about building and proving them is here.
 | `brave/`             | `ghcr.io/epheo/deskube-brave`            | base plus Brave, alone on the output              |
 | `alacritty/`         | `ghcr.io/epheo/deskube-alacritty`        | base plus Alacritty, alone on the output          |
 | `evolution/`         | `ghcr.io/epheo/deskube-evolution`        | base plus Evolution, alone on the output          |
+| `blender/`           | `ghcr.io/epheo/deskube-blender`          | base plus Blender, alone on the output            |
 | `bench/`             | `ghcr.io/epheo/deskube-bench`            | base plus glmark2 looping fullscreen, a GPU load for tests |
 | `bridge/`            | `ghcr.io/epheo/deskube-bridge`           | moonlight-web-stream beside a desktop: the stream in a browser |
 | `bridge/`            | `ghcr.io/epheo/deskube-bridge-source`    | the source of that bridge in one archive, as its license asks |
@@ -80,7 +81,7 @@ the session. `DESKUBE_ADMIN_PASSWORD` is for older operators.
 
 ## Images of one app
 
-`brave/`, `alacritty/`, `evolution/` and `bench/` each stream one app and nothing else.
+`brave/`, `alacritty/`, `evolution/`, `blender/` and `bench/` each stream one app and nothing else.
 Each app runs under `deskube-app`, from the base image:
 
 - It outlives the stream, so the next client finds it as it was left.
@@ -129,6 +130,11 @@ What each needs on a cluster:
   Without `nestedSandboxes` WebKit turns its own sandbox off, and HTML mail renders outside one.
   Account passwords go to a keyring in the home; `gcr-prompter` asks for its password.
 - Alacritty: nothing more.
+- Blender: nothing more.
+  A GPU draws its viewport; without one llvmpipe does, on the CPU.
+  Cycles renders on an AMD GPU through HIP, which needs `/dev/kfd` beside the render node.
+  Fedora builds it with no CUDA or OptiX: on NVIDIA, Cycles renders on the CPU.
+  Its auto saves go to `/tmp`, lost when the container restarts.
 - glmark2: nothing more.
 
 Frames delivered at 1920x1080 and 60 fps asked, 2026-11-09, Ryzen AI Max+ 395, Radeon 8060S, Fedora 45.
@@ -140,6 +146,29 @@ The last column is a podman seccomp filter that refuses nested user namespaces, 
     Evolution   60.0 fps   29.0 fps   60.1 fps
 
 Not run: an NVIDIA GPU, a cluster, and Brave with `nestedSandboxes`.
+
+`blender/` is Fedora's Blender 5.3, on Wayland:
+
+- It loads Wayland's client libraries at run time, and its package requires none: the image names them.
+  Without them it falls back to X11, which is not here, and exits.
+- No libdecor: Blender 5.3 draws its own decorations on GNOME alone, and asks any other compositor to draw them.
+  sway's config draws none on a lone window.
+- Its preferences, file browser and render windows name the main window their parent: sway floats them over it, with a title.
+  A middle click on that title closes one.
+- It tries OpenGL first, then Vulkan.
+- Left out: its weak dependencies, 0.91 GB, 0.82 GB of it PROJ's map projection data.
+- Left out: 2.36 GB of static archives from ROCm's compiler, which its required rocm-hip-devel brings. Nothing loads them at run time.
+
+Size, from dnf's resolution of Blender 5.3.0-3 against Fedora 45 on 2026-12-01, not from a build.
+Blender adds about 2.1 GB to the base's 1.36 GB:
+
+    Blender                    0.30 GB
+    ROCm, for Cycles on HIP    0.94 GB   with the perl and git its tools need
+    other libraries            0.85 GB   OpenImageIO, OpenVDB, USD and Embree among them
+
+Not run here, where no container runs: the build and a stream to it; CI runs both, on the CPU.
+Its stream test counts frames, which a black output sends too: it does not show Blender drew.
+Not run anywhere yet: a GPU, Blender's own windows in a stream, Cycles on HIP.
 
 `bench/` runs glmark2-es2-wayland fullscreen with `--run-forever`, for counting frames under load.
 Its picture never stops moving, so every frame asked is sent.
@@ -174,7 +203,7 @@ An image names the operator's spec fields it needs true, comma separated, twice:
 - desk-session reads the variable; whoever inspects the image reads the label.
 - `brave/` and `steam/` declare `nestedSandboxes`: Brave's sandbox and Steam's runtime containers build user namespaces.
 - `desktop/` declares nothing: its Chromium needs them too, but the desktop around it works without.
-- Evolution, Alacritty and glmark2 need nothing.
+- Evolution, Alacritty, glmark2 and Blender need nothing.
 
 desk-session checks each need before it starts anything:
 
