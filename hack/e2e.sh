@@ -54,8 +54,18 @@ GOT=$(sed -n 's/.*Video frames received: .* s, \([0-9]*\)\..* fps.*/\1/p' "$WORK
 [ "${GOT:-0}" -ge "${MIN_FPS:-5}" ] || { echo "RESULT: FAIL, ${GOT:-no} fps received, wanted ${MIN_FPS:-5}"; exit 1; }
 # A session forks prep commands; the input devices must survive that.
 if podman container exists "$NAME" 2>/dev/null; then
-  INPUTS=$(podman exec "$NAME" sh -c 'SWAYSOCK=$(ls /tmp/run-*/sway-ipc.*.sock | head -1) swaymsg -t get_inputs | grep -c "\"identifier\""' || true)
-  echo "virtual input devices after the session: $INPUTS"
-  [ "${INPUTS:-0}" -ge 3 ] || { echo "RESULT: FAIL, input devices lost"; exit 1; }
+  if podman exec "$NAME" sh -c 'ls /tmp/run-*/sway-ipc.*.sock' > /dev/null 2>&1; then
+    INPUTS=$(podman exec "$NAME" sh -c 'SWAYSOCK=$(ls /tmp/run-*/sway-ipc.*.sock | head -1) swaymsg -t get_inputs | grep -c "\"identifier\""' || true)
+    echo "virtual input devices after the session: $INPUTS"
+    [ "${INPUTS:-0}" -ge 3 ] || { echo "RESULT: FAIL, input devices lost"; exit 1; }
+  else
+    # labwc lists no devices. Its seat has a pointer and a keyboard only
+    # while a device of each is attached, and the shim's are the only ones.
+    SEAT=$(podman exec "$NAME" sh -c 'export XDG_RUNTIME_DIR=$(ls -d /tmp/run-* | head -1)
+      WAYLAND_DISPLAY=$(ls "$XDG_RUNTIME_DIR" | grep -x -E "wayland-[0-9]+" | head -1) wayland-info' \
+      | awk -F': ' '$1 == "\tcapabilities" { print $2 }' || true)
+    echo "seat after the session: ${SEAT:-no pointer, no keyboard}"
+    [ "$SEAT" = "pointer keyboard" ] || { echo "RESULT: FAIL, input devices lost"; exit 1; }
+  fi
 fi
 echo "RESULT: PASS"

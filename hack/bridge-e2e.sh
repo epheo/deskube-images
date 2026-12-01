@@ -147,8 +147,12 @@ APP_ID=$(api "$API/apps?host_id=$HOST_ID" | python3 -c 'import sys, json; print(
 [ -n "$APP_ID" ] || { echo "Sunshine lists no app named $APP"; exit 1; }
 echo "app $APP is $APP_ID"
 
-[ "${CUBE:-}" != 1 ] || podman exec -d -e XDG_RUNTIME_DIR="/tmp/run-$DESK_UID" -e WAYLAND_DISPLAY=wayland-1 "$POD-desk" \
-  sh -c 'exec vkcube > /tmp/vkcube.log 2>&1' > /dev/null
+if [ "${CUBE:-}" = 1 ]; then
+  # sway skips wayland-0, labwc takes it.
+  WL=$(desk ls "/tmp/run-$DESK_UID" | grep -x -E 'wayland-[0-9]+' | head -1) || { echo "no Wayland socket in the session"; exit 1; }
+  podman exec -d -e XDG_RUNTIME_DIR="/tmp/run-$DESK_UID" -e WAYLAND_DISPLAY="$WL" "$POD-desk" \
+    sh -c 'exec vkcube > /tmp/vkcube.log 2>&1' > /dev/null
+fi
 # The bridge is one process: /proc has its CPU time and its peak memory.
 BRIDGE_PID=$(podman inspect -f '{{.State.Pid}}' "$POD-web")
 ticks() { awk '{ print $14 + $15 }' "/proc/$BRIDGE_PID/stat"; }
