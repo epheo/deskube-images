@@ -9,6 +9,7 @@ images by name; everything about building and proving them is here.
 | -------------------- | ---------------------------------------- | ------------------------------------------------- |
 | `base/`              | `ghcr.io/epheo/deskube-base`             | sway, Sunshine, the input shim, the clipboard agent; nothing a user can reach |
 | `desktop/`           | `ghcr.io/epheo/deskube-desktop`          | base plus labwc and a panel, for the mouse: a terminal, Chromium, LibreOffice, Evolution |
+| `agent-worker/`      | `ghcr.io/epheo/deskube-agent-worker`     | desktop plus toolchains, VSCodium and coding agents: the agents' desktop, not the person's |
 | `steam/`             | `ghcr.io/epheo/deskube-steam`            | base plus Steam Big Picture in gamescope          |
 | `brave/`             | `ghcr.io/epheo/deskube-brave`            | base plus Brave, alone on the output              |
 | `alacritty/`         | `ghcr.io/epheo/deskube-alacritty`        | base plus Alacritty, alone on the output          |
@@ -27,6 +28,7 @@ What comes from outside Fedora is pinned by sha256 per Fedora release
 in `base/pins` and `steam/pins`: when `fedora:latest` moves on, the
 build stops until the new release's lines are there.
 `brave/pins` holds Brave's signing keys, for every Fedora release.
+`agent-worker/pins` holds VSCodium's signing key and the tools Fedora does not package, for every Fedora release.
 
 CI builds and tests what a change touches; `hack/ci-plan.sh` says what:
 
@@ -201,7 +203,7 @@ An image names the operator's spec fields it needs true, comma separated, twice:
     LABEL vdi.desku.be/needs=$DESKUBE_NEEDS
 
 - desk-session reads the variable; whoever inspects the image reads the label.
-- `brave/` and `steam/` declare `nestedSandboxes`: Brave's sandbox and Steam's runtime containers build user namespaces.
+- `brave/`, `steam/` and `agent-worker/` declare `nestedSandboxes`: Brave's sandbox, Steam's runtime containers and the agents' bubblewrap build user namespaces.
 - `desktop/` declares nothing: its Chromium needs them too, but the desktop around it works without.
 - Evolution, Alacritty, glmark2 and Blender need nothing.
 
@@ -499,6 +501,111 @@ a null state. That happens when the keyboard it last saw was destroyed
 while others remain; with the shim alone it cannot, since one keyboard
 gone removes the capability. Test tools that bring their own keyboard
 must keep it alive past the app's start (`hack/ptr`'s linger).
+
+## The agent desktop
+
+`agent-worker/` is the desktop image plus what coding agents work with.
+Agents work in it; a person watches through the stream, or takes the keyboard and mouse.
+
+An agent here reads and writes whatever the desktop's user can: the home, the keys and tokens in it, the clipboard, every window.
+So the desktop is the agent's, not the person's.
+Sign in here only to what the agent may use.
+
+It adds, to all the desktop holds:
+
+- Builds: rustup, Go, Python with pip and uv, Node.js with npm, clang, LLVM, gcc, cmake, ninja, ccache, make, patch, protoc.
+- Headers and compat libs: OpenSSL, libelf, libusb, zlib, libxcrypt-compat.
+- Editors and shells: VSCodium, vim, tmux, Alacritty, bash-completion.
+- Everyday tools: git, gh, ripgrep, jq, yq, htop, wget, ssh, rsync, gnupg, tree, file, lsof, the archivers.
+- Network: dig, openssl, iperf3, psql, tshark.
+  tshark reads capture files and captures nothing: a pod has no CAP_NET_RAW.
+- Clusters: oc and its kubectl, helm, skopeo.
+- Secrets: age, sops.
+- Documents: pandoc, GraphicsMagick, asciinema.
+- bubblewrap and socat: agents run their commands in sandboxes built on them.
+- OpenCode and Claude Code.
+
+The panel's Apps menu and the right click on the desktop list VSCodium and Alacritty first, then the desktop's apps.
+The build adds them to the desktop's two menus, and stops when either has changed shape.
+
+From outside Fedora, each by sha256 in `agent-worker/pins`:
+
+- VSCodium's signing key, which checks its repository's metadata and every package.
+- sops 3.13.3: the sha256 its release's checksums file lists.
+- oc 5.0.1 and the kubectl of the same archive: the sha256 the mirror's `sha256sum.txt` lists.
+- OpenCode 2.4.3, MIT: the sha256 GitHub lists for the release asset.
+  Its license, from the tag's commit, is in `/usr/share/licenses/opencode`.
+- Claude Code 2.1.330, as Anthropic publishes it: the sha256 Anthropic's manifest for that version lists for linux-x64.
+  The manifest is signed with Anthropic's release key.
+
+The coding agents sit in `/usr/local/bin`, outside the home: they work offline and on the first start.
+How each stays current:
+
+- OpenCode: `opencode upgrade --method curl` once puts a copy in `~/.opencode/bin`; `opencode upgrade` then updates that copy.
+  Without `--method` it stops: no package manager it knows installed the image's copy.
+- Claude Code: `claude install latest` once puts a copy in `~/.local/bin`, which then updates itself.
+
+Claude Code is preinstalled, unmodified: the image adds no settings, key or token, and leaves every way to sign in as it is.
+Each person signs in with their own Claude account or Anthropic API key, and their use is billed to them.
+Anthropic's terms for it: https://code.claude.com/docs/en/legal-and-compliance
+
+The home is a volume; what a person or an agent installs goes there:
+
+- PATH puts `~/.local/bin`, `~/.opencode/bin`, `~/.cargo/bin` and `~/go/bin` before the image's directories: a copy in the home wins.
+- `rustup-init -y` puts Rust in `~/.rustup` and `~/.cargo`.
+- `npm -g` installs under `~/.local`; so does pip, as this user.
+- `go install` puts commands in `~/go/bin`.
+- Nothing installs with dnf: the desktop's user is not root.
+
+What it leaves out:
+
+- The arm-none-eabi toolchain: 2.0 GB, left out for size.
+  Arm's own release archive unpacks into the home and runs from there.
+- qemu and libvirt: a pod has no `/dev/kvm`.
+- bpftool and freeipmi: they need privileges a pod does not have.
+- waypipe: the stream is the display.
+- podman and buildah: nothing here shows them running in a pod with no privilege, one UID and vfs storage, and no CI check proves it.
+- kind: its nodes are containers, and nothing here runs one.
+- gcloud: one cloud's CLI; a person who needs it installs it in the home.
+- geoipupdate: it needs a MaxMind account.
+- Wrappers that run commands on the host: a pod has no host to reach.
+- A git identity: each person sets their own.
+- A second user for the agents: a pod runs one UID with no privilege to switch, so the pod is the boundary.
+
+What it needs on a cluster:
+
+- `spec.nestedSandboxes: true`, which the image declares, see What an image needs.
+  The agents' sandboxes, Chromium's and VSCodium's all build user namespaces.
+  bubblewrap also mounts its own `/proc`, which needs the pod's unmasked; nestedSandboxes gives both.
+  Without it the session stops at start, with `unmet-needs: nestedSandboxes`.
+- A home big enough for toolchains and caches: Rust toolchains and the caches of cargo, Go, npm, uv and ccache all go there.
+  How big is not measured.
+- `classes.yaml` gives it 2 CPUs and 4Gi, as every desktop: size its class for what its agents build.
+
+Size, from each package's installed size and each download, over a desktop with LibreOffice and Evolution; not from a build:
+
+    VSCodium                    0.63 GB
+    gcc, clang, LLVM            0.62 GB
+    Claude Code                 0.38 GB
+    OpenCode                    0.28 GB
+    pandoc                      0.22 GB
+    Go                          0.20 GB
+    Node.js                     0.18 GB
+    oc and kubectl              0.14 GB
+    in all                      3.4 GB
+
+`agent-worker/check.sh` runs the image as a pod with `nestedSandboxes` runs it: an arbitrary UID in group 0, no capability, podman's seccomp filter, `/proc` unmasked.
+It checks:
+
+- bubblewrap builds a sandbox with its own user, PID and network namespaces and its own `/proc`.
+- codium, oc, kubectl, sops, opencode and claude start and print their version.
+- No file under `/usr` has file capabilities, and nothing under `/usr/share/codium` is setuid.
+- The session starts: labwc, its panel and both menus, and neither reports a config error.
+
+    make agent-worker                # builds base and desktop first
+    IMAGE=ghcr.io/epheo/deskube-agent-worker:main agent-worker/check.sh
+
+Not run: the build, the image, `check.sh`, VSCodium on Wayland, an agent's sandbox in a pod, `opencode upgrade` and `claude install` from the image's copies, a cluster.
 
 ## The web bridge
 

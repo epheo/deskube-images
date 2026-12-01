@@ -1,0 +1,13 @@
+    <child>
+      <object class="GtkMenuItem" id="vscodium">
+        <property name="label">VSCodium</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkMenuItem" id="alacritty">
+        <property name="label">Alacritty</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkSeparatorMenuItem" id="separator-agents" />
+    </child>

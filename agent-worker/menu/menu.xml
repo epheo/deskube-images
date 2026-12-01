@@ -1,0 +1,7 @@
+    <item label="VSCodium" icon="vscodium">
+      <action name="Execute" command="codium" />
+    </item>
+    <item label="Alacritty" icon="Alacritty">
+      <action name="Execute" command="alacritty" />
+    </item>
+    <separator />

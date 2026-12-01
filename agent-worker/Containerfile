@@ -1,0 +1,58 @@
+# The desktop where coding agents work, and a person watches or takes
+# over through the stream. An agent reads whatever the desktop's user
+# can: the desktop is the agent's, not the person's.
+ARG BASE=ghcr.io/epheo/deskube-desktop:main
+FROM ${BASE}
+# The agents' command sandboxes are bubblewrap, which builds user
+# namespaces. desk-session reads the variable, whoever inspects the image
+# the label.
+ENV DESKUBE_NEEDS=nestedSandboxes
+LABEL vdi.desku.be/needs=$DESKUBE_NEEDS
+USER 0
+COPY pins /tmp/pins
+COPY rootfs/ /
+# The coding agents go outside the home, which is a volume over it.
+# A pod cannot use a setuid helper, as in the brave image.
+RUN mkdir /tmp/dl && cd /tmp/dl \
+    && grep '^[^#]' /tmp/pins | while read -r name sum url; do \
+         curl -fsSL -o "$name" "$url" && echo "$sum  $name" | sha256sum -c --quiet \
+           || { echo "$url: not downloaded, or its sha256 is not the one in agent-worker/pins" >&2; exit 1; }; \
+       done \
+    && install -m 0644 vscodium.asc /etc/pki/rpm-gpg/RPM-GPG-KEY-vscodium \
+    && dnf -y install --exclude=xorg-x11-server-Xwayland \
+      rustup golang python3 python3-pip uv nodejs-npm \
+      clang llvm cmake ninja-build ccache protobuf-compiler make patch \
+      openssl-devel elfutils-libelf-devel libusb1-devel zlib-ng-compat-devel libxcrypt-compat \
+      git gh tmux vim-enhanced codium alacritty ripgrep jq yq htop \
+      wget2-wget tar gzip xz bzip2 zip unzip diffutils bash-completion \
+      less which file tree lsof rsync openssh-clients gnupg2 \
+      bind-utils openssl iperf3 wireshark-cli postgresql helm skopeo \
+      age pandoc-cli GraphicsMagick asciinema bubblewrap socat \
+    && dnf clean all \
+    && find /usr/share/codium -perm -4000 -exec chmod u-s {} + \
+    && install -m 0755 sops /usr/local/bin/sops \
+    && tar -xzf oc.tar.gz --no-same-owner -C /usr/local/bin oc kubectl \
+    && tar -xzf opencode.tar.gz --no-same-owner -C /usr/local/bin opencode \
+    && install -D -m 0644 opencode.LICENSE /usr/share/licenses/opencode/LICENSE \
+    && install -m 0755 claude /usr/local/bin/claude \
+    && cd / && rm -rf /tmp/dl /tmp/pins
+
+# Same reason as in the base image; dumpcap ships CAP_NET_RAW and CAP_NET_ADMIN.
+RUN getcap -r /usr 2>/dev/null | cut -d' ' -f1 | xargs -r -n1 setcap -r
+
+# Apps start from two menus, the panel's and labwc's, which list the same
+# apps. sed's r adds nothing when its line is gone: grep stops the build.
+COPY menu/ /tmp/menu/
+RUN sed -i '/<object class="GtkMenu" id="menu">/r /tmp/menu/apps.xml' /etc/deskube/waybar/apps.xml \
+    && sed -i '/"menu-actions": {/r /tmp/menu/actions.jsonc' /etc/deskube/waybar/config.jsonc \
+    && sed -i '/<menu id="root-menu">/r /tmp/menu/menu.xml' /etc/deskube/labwc/menu.xml \
+    && grep -q 'id="vscodium"' /etc/deskube/waybar/apps.xml \
+    && grep -q '"vscodium": "codium"' /etc/deskube/waybar/config.jsonc \
+    && grep -q 'command="codium"' /etc/deskube/labwc/menu.xml \
+    && rm -rf /tmp/menu
+
+# A person's own copy of a tool, which updates itself into the home, wins
+# over the image's. npm -g would write to /usr, which this user cannot.
+ENV PATH=$HOME/.local/bin:$HOME/.opencode/bin:$HOME/.cargo/bin:$HOME/go/bin:$PATH \
+    NPM_CONFIG_PREFIX=$HOME/.local
+USER 1000
