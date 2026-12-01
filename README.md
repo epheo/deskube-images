@@ -203,8 +203,7 @@ An image names the operator's spec fields it needs true, comma separated, twice:
     LABEL vdi.desku.be/needs=$DESKUBE_NEEDS
 
 - desk-session reads the variable; whoever inspects the image reads the label.
-- `brave/`, `steam/` and `agent-worker/` declare `nestedSandboxes`: Brave's sandbox, Steam's runtime containers and the agents' bubblewrap build user namespaces.
-- `desktop/` declares nothing: its Chromium needs them too, but the desktop around it works without.
+- `desktop/`, `brave/`, `steam/` and `agent-worker/` declare `nestedSandboxes`: Chromium's and Brave's sandboxes, Steam's runtime containers and the agents' bubblewrap build user namespaces.
 - Evolution, Alacritty, glmark2 and Blender need nothing.
 
 desk-session checks each need before it starts anything:

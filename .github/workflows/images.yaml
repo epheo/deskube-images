@@ -177,6 +177,14 @@ jobs:
             echo "MOONLIGHT_IMAGE=$(ref moonlight-cli)"
           } >> "$GITHUB_ENV"
           for n in $PULL; do podman pull -q "$REGISTRY/$n:main" > /dev/null; done
+      # Ubuntu may refuse user namespaces to a program no AppArmor
+      # profile allows them. A node that gives nestedSandboxes does not.
+      # Before every test: the desktop needs them too.
+      - name: Nested user namespaces
+        run: |
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
       # No GPU on the runner: this proves the CPU path, pairing, frames
       # and input, not VAAPI. Before Push, so main pushes no desktop and
       # no client that do not stream.
@@ -220,16 +228,6 @@ jobs:
         run: |
           IMAGE="$DESKTOP_IMAGE" \
             WORK="$RUNNER_TEMP/clipboard-e2e" hack/clipboard-e2e.sh ci 18091
-      # Ubuntu may refuse user namespaces to a program no AppArmor
-      # profile allows them. A node that gives nestedSandboxes does not.
-      - name: Nested user namespaces
-        if: >-
-          needs.changes.outputs.needs_e2e == 'true' || needs.changes.outputs.windows_e2e == 'true'
-          || needs.changes.outputs.apps != '' || needs.changes.outputs.checks != ''
-        run: |
-          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
-            sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
-          fi
       # Brave needs nestedSandboxes. Without nested user namespaces its
       # session stops at once, with the termination message the operator
       # reads; with them it starts. The script prints the logs of a run
