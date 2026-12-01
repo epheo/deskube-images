@@ -1,0 +1,18 @@
+# Blender alone on the output. Without a GPU llvmpipe draws it, so a GPU
+# is recommended, not needed: the image declares no need.
+ARG BASE=ghcr.io/epheo/deskube-base:main
+FROM ${BASE}
+USER 0
+# Blender loads Wayland's client libraries at run time and its package
+# requires none: without them it falls back to X11, which is not here.
+# Its weak dependencies would add 0.9 GB, most of it map projections.
+# Its rocm-hip-devel brings ROCm's compiler, and with it 2.4 GB of static
+# archives: nothing loads those at run time.
+# File capabilities go for the same reason as in the base image.
+RUN dnf -y install --exclude=xorg-x11-server-Xwayland --setopt=install_weak_deps=False \
+      blender libwayland-client libwayland-cursor libwayland-egl \
+    && rpm -qa --qf '%{NAME}\n' '*-static' | xargs -r rpm -e --nodeps \
+    && dnf clean all \
+    && getcap -r /usr 2>/dev/null | cut -d' ' -f1 | xargs -r -n1 setcap -r
+COPY rootfs/ /
+USER 1000

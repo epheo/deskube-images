@@ -12,7 +12,7 @@ BRIDGE_IMG ?= $(REGISTRY)/deskube-bridge:$(TAG)
 BRIDGE_SOURCE_IMG ?= $(REGISTRY)/deskube-bridge-source:$(TAG)
 MOONLIGHT_CLI_IMG ?= moonlight-cli
 # One app alone on the output. Each directory builds deskube-<directory>.
-APPS = brave alacritty evolution bench
+APPS = brave alacritty evolution bench blender
 # CI adds labels here, such as the source repository ghcr links a package to.
 BUILD_FLAGS ?=
 # Sunshine's RPMs and their source, about 400 MB. Each release builds in an image of 3 GB.
