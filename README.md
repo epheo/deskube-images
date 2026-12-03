@@ -59,6 +59,26 @@ Each asks 2 CPUs and 4Gi, limits memory to 4Gi, and stops a desktop idle for 1h.
 An admin applies it, or copies the classes they offer into git.
 Steam's class asks no GPU: the admin adds theirs, by its device plugin's resource name.
 
+Beside desktop, alacritty, blender and brave, `<image>-vm` runs the same image in a VM, for DeskuBe's VM desktops:
+
+- It names the RuntimeClass `kata`, which staff label `vdi.desku.be/isolation: VM`.
+  An admin whose VM RuntimeClass is named otherwise patches `placement.runtimeClassName`.
+- It gives what DeskuBe asks of a VM: CPU and memory limits, the memory request at its limit, no `nestedSandboxes`, no GPU.
+- 4 CPUs: Kata sizes the VM from the limits, and a 1080p stream took 2.1 CPUs; 2 would throttle the encoder.
+- A VM desktop holds its whole 4Gi while it runs, plus the RuntimeClass's overhead.
+- No `nestedSandboxes`: the VM gives sandboxes, and its `/proc` stays masked.
+  desktop's Chromium sandbox starts in Kata so: `chromium-browser --headless=new --dump-dom about:blank`.
+  Brave's too, `brave-browser --headless=new --dump-dom about:blank`, its renderers under seccomp.
+  alacritty and blender build no sandbox.
+  desktop's Evolution shows mail with no WebKit sandbox: a VM desktop keeps `/proc` masked, so bubblewrap fails and WebKit runs without it.
+  An unmasked `/proc` in the VM, which DeskuBe does not give yet, would bring it back.
+
+No VM class:
+
+- agent-worker: its agents' command sandboxes fail, as `agent-worker/check.sh` shows: a VM desktop keeps `/proc` masked.
+- evolution: it would show mail with no WebKit sandbox, as desktop's does: a VM desktop keeps `/proc` masked. Not run in a VM yet.
+- steam: it needs a GPU, and none reaches a VM.
+
     make desktop moonlight-cli       # desktop builds base first
     make lint                        # the linters CI runs, in containers
     hack/run.sh deskpod 48989        # rootless, only /dev/dri/renderD128 passed in
