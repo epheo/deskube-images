@@ -301,38 +301,58 @@ jobs:
             echo "$img@$(cat digest)" >> "$GITHUB_STEP_SUMMARY"
             echo "$n $(cat digest)" >> "$RUNNER_TEMP/digests"
           done
-      # One VdiClass per desktop image, on the digest just pushed.
+      # One VdiClass per desktop image, on the digest just pushed, and a
+      # VM class beside those proven in Kata.
       - name: Classes
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           CLASSES: ${{ needs.changes.outputs.classes }}
+          # Their sandboxes start in a Kata VM, /proc masked. Not steam: it needs a GPU.
+          VM: desktop alacritty blender brave
         run: |
+          # class_head NAME IMAGE prints a class up to its limits.
+          class_head() {
+            printf '%s\n' --- \
+              "apiVersion: vdi.desku.be/v1alpha1" \
+              "kind: VdiClass" \
+              "metadata:" \
+              "  name: $1" \
+              "spec:" \
+              "  image: $2" \
+              "  idleTimeout: 1h" \
+              "  resources:" \
+              "    requests:" \
+              "      cpu: \"2\"" \
+              "      memory: 4Gi" \
+              "    limits:"
+          }
           {
-            echo "# DeskuBe images $GITHUB_REF_NAME: one VdiClass per desktop image, pinned by digest."
+            echo "# DeskuBe images $GITHUB_REF_NAME: one VdiClass per desktop image, and <image>-vm for a VM, pinned by digest."
             for d in $CLASSES; do
               digest=$(awk -v n="deskube-$d" '$1 == n { print $2 }' "$RUNNER_TEMP/digests")
               [ -n "$digest" ] || { echo "deskube-$d: no digest pushed" >&2; exit 1; }
+              image=$REGISTRY/deskube-$d@$digest
               needs=$(podman image inspect --format '{{ index .Labels "vdi.desku.be/needs" }}' "$REGISTRY/deskube-$d:sha-${GITHUB_SHA::7}")
-              printf '%s\n' --- \
-                "apiVersion: vdi.desku.be/v1alpha1" \
-                "kind: VdiClass" \
-                "metadata:" \
-                "  name: $d" \
-                "spec:" \
-                "  image: $REGISTRY/deskube-$d@$digest" \
-                "  idleTimeout: 1h" \
-                "  resources:" \
-                "    requests:" \
-                "      cpu: \"2\"" \
-                "      memory: 4Gi" \
-                "    limits:" \
-                "      memory: 4Gi"
+              class_head "$d" "$image"
+              echo "      memory: 4Gi"
               if [ "$d" = steam ]; then
                 echo "      # Steam needs a GPU: add yours here, by its device plugin's resource name."
               fi
               # The label names the spec fields the image needs true.
               IFS=, read -ra fields <<< "$needs"
               for f in "${fields[@]}"; do echo "  $f: true"; done
+              [[ " $VM " == *" $d "* ]] || continue
+              # DeskuBe asks a VM for CPU and memory limits, the memory
+              # request at its limit, and no nestedSandboxes: the VM gives
+              # them. Kata sizes the VM from the limits; a 1080p stream
+              # took 2.1 CPUs, so 2 would throttle its encoder.
+              class_head "$d-vm" "$image"
+              printf '%s\n' \
+                "      cpu: \"4\"" \
+                "      memory: 4Gi" \
+                "  placement:" \
+                "    # A RuntimeClass labeled vdi.desku.be/isolation: VM. Yours named otherwise: patch it here." \
+                "    runtimeClassName: kata"
             done
           } > classes.yaml
           cat classes.yaml
@@ -362,5 +382,5 @@ jobs:
           gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 \
             || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
               --title "$GITHUB_REF_NAME" \
-              --notes "classes.yaml: one VdiClass per desktop image of this tag, each pinned by digest."
+              --notes "classes.yaml: one VdiClass per desktop image of this tag, and <image>-vm for a VM where proven, each pinned by digest."
           gh release upload "$GITHUB_REF_NAME" classes.yaml --repo "$GITHUB_REPOSITORY" --clobber
