@@ -11,6 +11,7 @@ images by name; everything about building and proving them is here.
 | `desktop/`           | `ghcr.io/epheo/deskube-desktop`          | base plus labwc and a panel, for the mouse: a terminal, Chromium, LibreOffice, Evolution |
 | `agent-worker/`      | `ghcr.io/epheo/deskube-agent-worker`     | desktop plus toolchains, VSCodium and coding agents: the agents' desktop, not the person's |
 | `vpx/`               | `ghcr.io/epheo/deskube-vpx`              | desktop plus Visual Pinball X; tables are the person's own |
+| `vpx/`               | `ghcr.io/epheo/deskube-vpx-source`       | the source of that VPX in one archive, as its license asks |
 | `steam/`             | `ghcr.io/epheo/deskube-steam`            | base plus Steam Big Picture in gamescope          |
 | `brave/`             | `ghcr.io/epheo/deskube-brave`            | base plus Brave, alone on the output              |
 | `alacritty/`         | `ghcr.io/epheo/deskube-alacritty`        | base plus Alacritty, alone on the output          |
@@ -29,7 +30,7 @@ What comes from outside Fedora is pinned by sha256 per Fedora release
 in `base/pins` and `steam/pins`: when `fedora:latest` moves on, the
 build stops until the new release's lines are there.
 `brave/pins` holds Brave's signing keys, for every Fedora release.
-`vpx/pins` holds Visual Pinball X's Linux build, for every Fedora release.
+`vpx/pins` holds Visual Pinball X's Linux build and the commit of its tag, for every Fedora release.
 `agent-worker/pins` holds VSCodium's signing key and the tools Fedora does not package, for every Fedora release.
 
 CI builds and tests what a change touches; `hack/ci-plan.sh` says what:
@@ -838,15 +839,16 @@ alone as the compositor is out: Sunshine cannot capture it.
 
 ## Pinball
 
-`vpx/` is the desktop with Visual Pinball X 10.9.0, VPX's own Linux build, under `/opt/vpinball`.
+`vpx/` is the desktop with Visual Pinball X 10.9.0 beta, VPX's own Linux build, under `/opt/vpinball`.
 Not Wine: VPX runs on Wayland itself, through SDL3.
+A beta: VPX's newest stable Linux build is 10.8.0, from January 2025.
 
 - Apps and the desktop's right click hold Visual Pinball X: it opens VPX's table wheel, fullscreen.
 - The image holds no table but VPX's example.
   Tables, and the ROMs PinMAME plays them with, belong to their authors and makers: each person brings their own.
-- Its first start writes VPX's settings, `~/.local/share/VPinballX/10.9/VPinballX.ini`, and VPX keeps them after.
+- The first start in a home that never ran VPX writes its settings, `~/.local/share/VPinballX/10.9/VPinballX.ini`, and VPX keeps them after.
   The wheel lists every table under `~/Tables` and `~/Downloads`.
-  `~/Tables/Example Table` holds the example.
+- The first start in a home with no `~/Tables` puts VPX's example in `~/Tables/Example Table`.
 - A person downloads a table with Chromium.
   A `.vpx` or `.vpz` shows on the wheel as it lands in `~/Downloads`.
   An archive opens in the terminal, into a folder of its own:
@@ -854,15 +856,30 @@ Not Wine: VPX runs on Wayland itself, through SDL3.
       mkdir -p ~/Tables/"Table Name" && bsdtar -xf ~/Downloads/table.zip -C ~/Tables/"Table Name"
 
 - A table's ROM, a zip left whole, goes in its folder's `pinmame/roms/`, as VPX's `docs/FileLayout.md` lays out.
-- Q or Esc opens VPX's own menu, which goes back to the wheel or quits.
+- VPX is fullscreen over the panel: its keys are the way out.
+  - F12 opens VPX's menu, on the wheel and in a table.
+  - Esc in a table goes back to the wheel.
+  - Esc on the wheel quits VPX.
 
 Licenses, in `/usr/share/licenses/vpinball`:
 
-- VPX is GPLv3+ in most of its files. The rest keeps its older license, which says redistributions may not be sold, nor used in a commercial product or activity.
-- `SOURCE` names its source at the release's tag, with the third-party code it bundles.
+- `license.txt`: VPX is GPLv3+ in most of its files.
+  The rest keeps its older license, which says redistributions may not be sold, nor used in a commercial product or activity.
+- PinMAME, which plays the ROM tables, says selling it is not allowed, and its source may not be used in a commercial product without its authors' written authorization.
+- The FFmpeg VPX bundles is built under the GPL.
+- `SOURCE` names the source image, `ghcr.io/epheo/deskube-vpx-source`, under the same tag, and how to take its archive out.
+  It holds VPX at its tag's commit and every archive VPX's Linux build scripts download, theirs included: 37 archives, 811 MB.
+  CI pushes it before the image.
+- `third-party/` holds those archives' license files, and `SOURCES` lists them.
 
-A GPU is recommended, not needed: without one Mesa draws on the CPU.
-`vpx/check.sh` runs it with no GPU, as an arbitrary UID in group 0: the wheel from the menu entry, then the example table played 40 s, no crash.
+Without a GPU, Mesa draws on the CPU.
+`vpx/check.sh` runs it with no GPU, as an arbitrary UID in group 0:
+
+- the panel and menus load, and labwc's menu starts VPX;
+- the wheel lists the example table;
+- the example table plays 40 s, no crash, drawn through Vulkan or OpenGL, not bgfx's no-op renderer.
+
+It does not measure the frame rate.
 
 Not run: a person playing it through the stream, a GPU, a VM, a table with a ROM.
 

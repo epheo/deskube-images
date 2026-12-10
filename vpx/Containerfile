@@ -2,29 +2,56 @@
 # own example: a person downloads theirs with Chromium, and VPX finds
 # them in ~/Downloads and ~/Tables. Tables and their ROMs belong to
 # their authors and makers, not to this image.
-# A GPU is recommended, not needed: without one Mesa draws on the CPU.
+# Upstream's release as it is, not a build of ours: nothing is patched.
 ARG BASE=ghcr.io/epheo/deskube-desktop:main
+ARG FEDORA=latest
+FROM registry.fedoraproject.org/fedora:${FEDORA} AS source
+RUN dnf -y install git-core tar gzip && dnf clean all
+COPY pins source.sh /tmp/
+# A tag can be moved or deleted: the build stops when upstream's no
+# longer names the pinned commit.
+RUN TAG=$(awk '$1 == "tag" { print $2 }' /tmp/pins) && COMMIT=$(awk '$1 == "tag" { print $3 }' /tmp/pins) \
+    && REPO=$(awk '$1 == "tag" { print $4 }' /tmp/pins) \
+    && { [ "$(git ls-remote "$REPO" "refs/tags/$TAG" "refs/tags/$TAG^{}" | tail -n 1 | cut -f1)" = "$COMMIT" ] \
+         || { echo "$REPO: the tag $TAG does not name $COMMIT, or could not be asked" >&2; exit 1; }; } \
+    && bash /tmp/source.sh /tmp/pins /source /notices
+
+# make vpx-source builds this stage: the source, beside the image.
+FROM scratch AS vpx-source
+COPY --from=source /source/ /
+
 FROM ${BASE}
 USER 0
+# The image that holds this build's source. The Makefile names it.
+ARG SOURCE_IMG=ghcr.io/epheo/deskube-vpx-source:main
 # VPX's own build bundles SDL3, bgfx, FFmpeg and its plugins, PinMAME
 # among them; the base image has the rest it loads.
-# bsdtar opens the zip, rar and 7z archives tables come in.
 COPY pins /tmp/pins
-RUN grep -v '^#' /tmp/pins | while read -r sum url; do \
-      curl -fsSL -o /tmp/vpx.tar.gz "$url" \
-        && echo "$sum  /tmp/vpx.tar.gz" | sha256sum -c --quiet \
-        || { echo "$url: not downloaded, or its sha256 is not the one in vpx/pins" >&2; exit 1; }; \
-      tag=${url%/*}; tag=${tag##*/}; \
-      mkdir -p /opt/vpinball /usr/share/licenses/vpinball \
-        && tar -xzf /tmp/vpx.tar.gz -C /opt/vpinball --no-same-owner \
-        && cp /opt/vpinball/docs/license.txt /usr/share/licenses/vpinball/ \
-        && printf 'Visual Pinball X %s: the license and notices in license.txt.\nIts complete source, and the third-party code it bundles:\nhttps://github.com/vpinball/vpinball/tree/%s\n' \
-             "$tag" "$tag" > /usr/share/licenses/vpinball/SOURCE \
-        || exit 1; \
-    done \
+RUN TAG=$(awk '$1 == "tag" { print $2 }' /tmp/pins) && COMMIT=$(awk '$1 == "tag" { print $3 }' /tmp/pins) \
+    && REPO=$(awk '$1 == "tag" { print $4 }' /tmp/pins) \
+    && SUM=$(awk '$1 == "x86_64" { print $2 }' /tmp/pins) && URL=$(awk '$1 == "x86_64" { print $3 }' /tmp/pins) \
+    && { [ -n "$URL" ] || { echo "vpx/pins has no x86_64 archive" >&2; exit 1; }; } \
+    && curl -fsSL -o /tmp/vpx.tar.gz "$URL" \
+    && { echo "$SUM  /tmp/vpx.tar.gz" | sha256sum -c --quiet \
+         || { echo "$URL: not downloaded, or its sha256 is not the one in vpx/pins" >&2; exit 1; }; } \
+    && DOC=/usr/share/licenses/vpinball \
+    && mkdir -p /opt/vpinball "$DOC" \
+    && tar -xzf /tmp/vpx.tar.gz -C /opt/vpinball --no-same-owner \
     && test -x /opt/vpinball/VPinballX_BGFX \
-    && rm -f /tmp/vpx.tar.gz /tmp/pins \
-    && dnf -y install bsdtar && dnf clean all
+    && cp /opt/vpinball/docs/license.txt "$DOC/" \
+    && printf '%s\n' "Visual Pinball X $TAG, unmodified: upstream's Linux release archive, sha256 $SUM." \
+         "Its license and notices: license.txt. Most of VPX is GPL-3.0-or-later; FFmpeg in it is built under the GPL." \
+         "Its tag names commit $COMMIT of $REPO" \
+         "The corresponding source is the one archive in the image $SOURCE_IMG" \
+         "It holds that commit and every archive VPX's Linux build scripts download." \
+         "To take it out: podman create --name source $SOURCE_IMG none && podman cp source:/ . && podman rm source" \
+         "third-party/ holds the license files of those archives, and SOURCES lists them." > "$DOC/SOURCE" \
+    && rm -f /tmp/vpx.tar.gz /tmp/pins
+COPY --from=source /notices/ /usr/share/licenses/vpinball/third-party/
+# bsdtar opens the zip, rar and 7z archives tables come in.
+RUN dnf -y install bsdtar && dnf clean all
+# Same reason as in the base image: nothing the person runs gains a capability.
+RUN getcap -r /usr /opt 2>/dev/null | cut -d' ' -f1 | xargs -r -n1 setcap -r
 
 # Apps start from two menus, the panel's and labwc's, which list the same
 # apps. sed's r adds nothing when its line is gone: grep stops the build.
