@@ -1,0 +1,4 @@
+    <item label="Visual Pinball X" icon="applications-games">
+      <action name="Execute" command="deskube-vpx" />
+    </item>
+    <separator />

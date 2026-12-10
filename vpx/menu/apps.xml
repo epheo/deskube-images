@@ -1,0 +1,8 @@
+    <child>
+      <object class="GtkMenuItem" id="vpx">
+        <property name="label">Visual Pinball X</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkSeparatorMenuItem" id="separator-vpx" />
+    </child>

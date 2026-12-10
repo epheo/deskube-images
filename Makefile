@@ -7,6 +7,7 @@ TAG ?= main
 BASE_IMG ?= $(REGISTRY)/deskube-base:$(TAG)
 DESKTOP_IMG ?= $(REGISTRY)/deskube-desktop:$(TAG)
 AGENT_WORKER_IMG ?= $(REGISTRY)/deskube-agent-worker:$(TAG)
+VPX_IMG ?= $(REGISTRY)/deskube-vpx:$(TAG)
 STEAM_IMG ?= $(REGISTRY)/deskube-steam:$(TAG)
 BRIDGE_IMG ?= $(REGISTRY)/deskube-bridge:$(TAG)
 # The bridge is GPL: whoever gets its image must be able to get this one.
@@ -43,6 +44,10 @@ desktop: base ## Build the desktop image: labwc, a panel, a terminal, Chromium, 
 agent-worker: desktop ## Build the desktop coding agents work in: toolchains, VSCodium, the agents.
 	$(CONTAINER_TOOL) build $(BUILD_FLAGS) -t $(AGENT_WORKER_IMG) --build-arg BASE=$(DESKTOP_IMG) agent-worker
 
+.PHONY: vpx
+vpx: desktop ## Build the desktop with Visual Pinball X, and no table but its example.
+	$(CONTAINER_TOOL) build $(BUILD_FLAGS) -t $(VPX_IMG) --build-arg BASE=$(DESKTOP_IMG) vpx
+
 .PHONY: steam
 steam: base ## Build the Steam image on the base image.
 	$(CONTAINER_TOOL) build $(BUILD_FLAGS) -t $(STEAM_IMG) --build-arg BASE=$(BASE_IMG) steam
@@ -76,10 +81,11 @@ lint: ## Lint the shell scripts, the Containerfiles and the CI workflow.
 	$(LINT) $(ACTIONLINT_IMG)
 
 .PHONY: push
-push: ## Push the base, desktop, agent desktop, Steam, single app, bridge and bridge source images.
+push: ## Push the base, desktop, agent desktop, pinball, Steam, single app, bridge and bridge source images.
 	$(CONTAINER_TOOL) push $(BASE_IMG)
 	$(CONTAINER_TOOL) push $(DESKTOP_IMG)
 	$(CONTAINER_TOOL) push $(AGENT_WORKER_IMG)
+	$(CONTAINER_TOOL) push $(VPX_IMG)
 	$(CONTAINER_TOOL) push $(STEAM_IMG)
 	# The bridge is GPL: its source is out before it, never after.
 	$(CONTAINER_TOOL) push $(BRIDGE_SOURCE_IMG)

@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Visual Pinball X on the person's tables.
+# deskube-vpx [VPX options]   none: VPX's table wheel
+# Its first start in a home writes VPX's settings, which VPX then keeps:
+# the person's later changes stay theirs.
+set -euo pipefail
+prefs=$HOME/.local/share/VPinballX/10.9
+tables=$HOME/Tables
+mkdir -p "$HOME/Downloads"
+if [ ! -e "$prefs/VPinballX.ini" ]; then
+  mkdir -p "$prefs"
+  # Chromium saves to Downloads: a .vpx or .vpz there shows at once.
+  # SetupDone skips VPX's wizard, which would ask for these folders.
+  # PlayfieldFullScreen 1 is borderless fullscreen: the stream is the table.
+  printf '%s\n' \
+    '[Frontend]' \
+    "TableFolders = $tables;$HOME/Downloads" \
+    'SetupDone = 1' \
+    '' \
+    '[Player]' \
+    'PlayfieldFullScreen = 1' \
+    > "$prefs/VPinballX.ini"
+fi
+if [ ! -e "$tables" ]; then
+  mkdir -p "$tables/Example Table"
+  cp /opt/vpinball/assets/exampleTable.vpz "$tables/Example Table/"
+fi
+exec /opt/vpinball/VPinballX_BGFX "$@"
