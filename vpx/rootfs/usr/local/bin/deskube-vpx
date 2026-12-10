@@ -23,6 +23,7 @@ if [ ! -e "$prefs/VPinballX.ini" ]; then
 fi
 if [ ! -e "$tables" ]; then
   mkdir -p "$tables/Example Table"
-  cp /opt/vpinball/assets/exampleTable.vpz "$tables/Example Table/"
+  # A VPZ folder pack: a directory, not a file.
+  cp -r /opt/vpinball/assets/exampleTable.vpz "$tables/Example Table/"
 fi
 exec /opt/vpinball/VPinballX_BGFX "$@"

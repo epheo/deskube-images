@@ -43,7 +43,7 @@ podman exec "$NAME" pgrep -x labnag > /dev/null && fail "labwc shows a config er
 
 podman exec -d "$NAME" sh -c "$ENV" sh "$CMD"
 up "the table wheel" 90
-podman exec "$NAME" test -f "$EXAMPLE" || fail "no example table in the home"
+podman exec "$NAME" test -f "$EXAMPLE/manifest.json" || fail "no example table in the home"
 podman exec "$NAME" grep -q -x "TableFolders = /home/desk/Tables;/home/desk/Downloads" "$PREFS/VPinballX.ini" \
   || fail "VPX's settings do not name the home's table folders"
 podman exec "$NAME" pkill -x VPinballX_BGFX
