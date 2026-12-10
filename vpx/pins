@@ -1,3 +1,7 @@
-# Visual Pinball X's Linux build, as its release on GitHub lists it.
-# sha256  url
-57050bc7e242908df530b9e4dd6f6f48730f2490226e75c2b1e3ee9aa25d9ceb  https://github.com/vpinball/vpinball/releases/download/v10.9.0-7267-6a54969e2/VPinballX_BGFX-10.9.0-7267-6a54969e2-linux-x64-Release.tar.gz
+# What the vpx build downloads, and what each must be.
+# tag: the release, the commit its tag must still name, the repository.
+# x86_64: sha256 and URL of upstream's Linux build.
+# A beta: VPX's newest stable Linux build is 10.8.0, from 2025-01.
+# VPX keeps its pre-releases, back to 2022, so the pin does not 404.
+tag v10.9.0-7267-6a54969e2 6a54969e2caa7b9ed00dc98f13fbff16e02e8214 https://github.com/vpinball/vpinball.git
+x86_64 57050bc7e242908df530b9e4dd6f6f48730f2490226e75c2b1e3ee9aa25d9ceb https://github.com/vpinball/vpinball/releases/download/v10.9.0-7267-6a54969e2/VPinballX_BGFX-10.9.0-7267-6a54969e2-linux-x64-Release.tar.gz

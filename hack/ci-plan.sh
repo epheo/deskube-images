@@ -54,6 +54,8 @@ BUILD=(); PUSH=(); MAKE_ARGS=(); APPS=(); CLASSES=(); CHECKS=()
 declare -A MAIN=()
 for d in "${ORDER[@]}"; do
   built "$d" || continue
+  # A GPL image's source is out before it, never after.
+  if [ -f "$d/source.sh" ]; then BUILD+=("$d-source"); PUSH+=("deskube-$d-source"); fi
   BUILD+=("$d"); PUSH+=("deskube-$d")
   p=${PARENT[$d]:-}
   if [ -n "$p" ] && ! built "$p"; then MAIN[$p]=1; fi

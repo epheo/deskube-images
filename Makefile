@@ -8,6 +8,8 @@ BASE_IMG ?= $(REGISTRY)/deskube-base:$(TAG)
 DESKTOP_IMG ?= $(REGISTRY)/deskube-desktop:$(TAG)
 AGENT_WORKER_IMG ?= $(REGISTRY)/deskube-agent-worker:$(TAG)
 VPX_IMG ?= $(REGISTRY)/deskube-vpx:$(TAG)
+# VPX is GPL: whoever gets its image must be able to get this one.
+VPX_SOURCE_IMG ?= $(REGISTRY)/deskube-vpx-source:$(TAG)
 STEAM_IMG ?= $(REGISTRY)/deskube-steam:$(TAG)
 BRIDGE_IMG ?= $(REGISTRY)/deskube-bridge:$(TAG)
 # The bridge is GPL: whoever gets its image must be able to get this one.
@@ -46,7 +48,11 @@ agent-worker: desktop ## Build the desktop coding agents work in: toolchains, VS
 
 .PHONY: vpx
 vpx: desktop ## Build the desktop with Visual Pinball X, and no table but its example.
-	$(CONTAINER_TOOL) build $(BUILD_FLAGS) -t $(VPX_IMG) --build-arg BASE=$(DESKTOP_IMG) vpx
+	$(CONTAINER_TOOL) build $(BUILD_FLAGS) -t $(VPX_IMG) --build-arg BASE=$(DESKTOP_IMG) --build-arg SOURCE_IMG=$(VPX_SOURCE_IMG) vpx
+
+.PHONY: vpx-source
+vpx-source: ## Build the image that holds Visual Pinball X's source in one archive.
+	$(CONTAINER_TOOL) build $(BUILD_FLAGS) -t $(VPX_SOURCE_IMG) --target vpx-source vpx
 
 .PHONY: steam
 steam: base ## Build the Steam image on the base image.
@@ -81,10 +87,12 @@ lint: ## Lint the shell scripts, the Containerfiles and the CI workflow.
 	$(LINT) $(ACTIONLINT_IMG)
 
 .PHONY: push
-push: ## Push the base, desktop, agent desktop, pinball, Steam, single app, bridge and bridge source images.
+push: ## Push the base, desktop, agent desktop, pinball and its source, Steam, single app, bridge and bridge source images.
 	$(CONTAINER_TOOL) push $(BASE_IMG)
 	$(CONTAINER_TOOL) push $(DESKTOP_IMG)
 	$(CONTAINER_TOOL) push $(AGENT_WORKER_IMG)
+	# VPX is GPL: its source is out before it, never after.
+	$(CONTAINER_TOOL) push $(VPX_SOURCE_IMG)
 	$(CONTAINER_TOOL) push $(VPX_IMG)
 	$(CONTAINER_TOOL) push $(STEAM_IMG)
 	# The bridge is GPL: its source is out before it, never after.

@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # Visual Pinball X on the person's tables.
 # deskube-vpx [VPX options]   none: VPX's table wheel
-# Its first start in a home writes VPX's settings, which VPX then keeps:
+# The first start in a home writes VPX's settings, which VPX then keeps:
 # the person's later changes stay theirs.
 set -euo pipefail
-prefs=$HOME/.local/share/VPinballX/10.9
+base=$HOME/.local/share/VPinballX
 tables=$HOME/Tables
 mkdir -p "$HOME/Downloads"
-if [ ! -e "$prefs/VPinballX.ini" ]; then
-  mkdir -p "$prefs"
+# Only a home VPX never ran in: VPX carries an older version's settings
+# into a new version's folder only when it finds no folder at all there.
+if [ ! -e "$base" ]; then
+  mkdir -p "$base/10.9"
   # Chromium saves to Downloads: a .vpx or .vpz there shows at once.
   # SetupDone skips VPX's wizard, which would ask for these folders.
   # PlayfieldFullScreen 1 is borderless fullscreen: the stream is the table.
@@ -19,11 +21,16 @@ if [ ! -e "$prefs/VPinballX.ini" ]; then
     '' \
     '[Player]' \
     'PlayfieldFullScreen = 1' \
-    > "$prefs/VPinballX.ini"
+    > "$base/10.9/VPinballX.ini"
 fi
 if [ ! -e "$tables" ]; then
-  mkdir -p "$tables/Example Table"
+  # Whole or not at all: a copy cut short would never be redone.
+  tmp=$(mktemp -d "$HOME/.Tables.XXXXXX")
+  mkdir "$tmp/Example Table"
   # A VPZ folder pack: a directory, not a file.
-  cp -r /opt/vpinball/assets/exampleTable.vpz "$tables/Example Table/"
+  cp -r /opt/vpinball/assets/exampleTable.vpz "$tmp/Example Table/"
+  mv -T "$tmp" "$tables"
 fi
-exec /opt/vpinball/VPinballX_BGFX "$@"
+# VPX keeps its own log, rotated, in its settings folder: its console copy
+# would only grow the compositor's log. Its errors stay.
+exec /opt/vpinball/VPinballX_BGFX "$@" > /dev/null
