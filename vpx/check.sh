@@ -50,6 +50,8 @@ if podman exec "$NAME" pgrep -x labnag > /dev/null \
   || grep -E 'Menu popup not activated|not found in builder file' <<< "$LOG"; then
   echo "$LOG"; fail "a menu or config error"
 fi
+CAPS=$(podman exec "$NAME" sh -c 'getcap -r /usr /opt 2> /dev/null' || true)
+[ -z "$CAPS" ] || fail "file capabilities in the image: $CAPS"
 CMD=deskube-vpx
 podman exec "$NAME" grep -q -F "command=\"$CMD\"" /etc/deskube/labwc/menu.xml || fail "labwc's menu does not start $CMD"
 

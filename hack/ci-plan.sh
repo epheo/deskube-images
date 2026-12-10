@@ -54,7 +54,8 @@ BUILD=(); PUSH=(); MAKE_ARGS=(); APPS=(); CLASSES=(); CHECKS=()
 declare -A MAIN=()
 for d in "${ORDER[@]}"; do
   built "$d" || continue
-  # A GPL image's source is out before it, never after.
+  # A GPL image's source is out before it, never after. bridge/ and
+  # sunshine/ have no ARG BASE: their source comes another way.
   if [ -f "$d/source.sh" ]; then BUILD+=("$d-source"); PUSH+=("deskube-$d-source"); fi
   BUILD+=("$d"); PUSH+=("deskube-$d")
   p=${PARENT[$d]:-}

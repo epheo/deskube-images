@@ -43,7 +43,7 @@ RUN set -- $(grep '^tag ' /tmp/pins); TAG=$2; COMMIT=$3; REPO=$4 \
          "Its license and notices: license.txt. Most of VPX is GPL-3.0-or-later; FFmpeg in it is built under the GPL." \
          "Its tag names commit $COMMIT of $REPO" \
          "The corresponding source is the one archive in the image $SOURCE_IMG" \
-         "It holds that commit and every archive VPX's Linux build scripts download." \
+         "It holds that commit, every archive VPX's Linux build scripts download, and the repositories they clone." \
          "To take it out: podman create --name source $SOURCE_IMG none && podman cp source:/ . && podman rm source" \
          "third-party/ holds the license files of those archives, and SOURCES lists them." > "$DOC/SOURCE" \
     && rm -f /tmp/vpx.tar.gz /tmp/pins
