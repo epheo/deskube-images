@@ -10,8 +10,8 @@ RUN dnf -y install git-core tar gzip && dnf clean all
 COPY pins source.sh /tmp/
 # A tag can be moved or deleted: the build stops when upstream's no
 # longer names the pinned commit.
-RUN TAG=$(awk '$1 == "tag" { print $2 }' /tmp/pins) && COMMIT=$(awk '$1 == "tag" { print $3 }' /tmp/pins) \
-    && REPO=$(awk '$1 == "tag" { print $4 }' /tmp/pins) \
+# hadolint ignore=SC2046
+RUN set -- $(grep '^tag ' /tmp/pins); TAG=$2; COMMIT=$3; REPO=$4 \
     && { [ "$(git ls-remote "$REPO" "refs/tags/$TAG" "refs/tags/$TAG^{}" | tail -n 1 | cut -f1)" = "$COMMIT" ] \
          || { echo "$REPO: the tag $TAG does not name $COMMIT, or could not be asked" >&2; exit 1; }; } \
     && bash /tmp/source.sh /tmp/pins /source /notices
@@ -27,9 +27,9 @@ ARG SOURCE_IMG=ghcr.io/epheo/deskube-vpx-source:main
 # VPX's own build bundles SDL3, bgfx, FFmpeg and its plugins, PinMAME
 # among them; the base image has the rest it loads.
 COPY pins /tmp/pins
-RUN TAG=$(awk '$1 == "tag" { print $2 }' /tmp/pins) && COMMIT=$(awk '$1 == "tag" { print $3 }' /tmp/pins) \
-    && REPO=$(awk '$1 == "tag" { print $4 }' /tmp/pins) \
-    && SUM=$(awk '$1 == "x86_64" { print $2 }' /tmp/pins) && URL=$(awk '$1 == "x86_64" { print $3 }' /tmp/pins) \
+# hadolint ignore=SC2046
+RUN set -- $(grep '^tag ' /tmp/pins); TAG=$2; COMMIT=$3; REPO=$4 \
+    && set -- $(grep '^x86_64 ' /tmp/pins); SUM=$2; URL=$3 \
     && { [ -n "$URL" ] || { echo "vpx/pins has no x86_64 archive" >&2; exit 1; }; } \
     && curl -fsSL -o /tmp/vpx.tar.gz "$URL" \
     && { echo "$SUM  /tmp/vpx.tar.gz" | sha256sum -c --quiet \
