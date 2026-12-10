@@ -26,11 +26,15 @@ fi
 if [ ! -e "$tables" ]; then
   # Whole or not at all: a copy cut short would never be redone.
   tmp=$(mktemp -d "$HOME/.Tables.XXXXXX")
+  trap 'rm -rf "$tmp"' EXIT
   mkdir "$tmp/Example Table"
   # A VPZ folder pack: a directory, not a file.
   cp -r /opt/vpinball/assets/exampleTable.vpz "$tmp/Example Table/"
+  # mktemp's 0700 would differ from every other folder of the home.
+  chmod 0755 "$tmp"
   mv -T "$tmp" "$tables"
+  trap - EXIT
 fi
-# VPX keeps its own log, rotated, in its settings folder: its console copy
-# would only grow the compositor's log. Its errors stay.
+# VPX keeps its own log, rotated, in its settings folder, its errors
+# included: its console copy would only grow the compositor's log.
 exec /opt/vpinball/VPinballX_BGFX "$@" > /dev/null

@@ -81,6 +81,7 @@ No VM class:
 - agent-worker: its agents' command sandboxes fail, as `agent-worker/check.sh` shows: a VM desktop keeps `/proc` masked.
 - evolution: it would show mail with no WebKit sandbox, as desktop's does: a VM desktop keeps `/proc` masked. Not run in a VM yet.
 - steam: it needs a GPU, and none reaches a VM.
+- vpx: not run in a VM yet.
 
     make desktop moonlight-cli       # desktop builds base first
     make lint                        # the linters CI runs, in containers
@@ -868,13 +869,14 @@ Licenses, in `/usr/share/licenses/vpinball`:
 - PinMAME, which plays the ROM tables, says selling it is not allowed, and its source may not be used in a commercial product without its authors' written authorization.
 - The FFmpeg VPX bundles is built under the GPL.
 - `SOURCE` names the source image, `ghcr.io/epheo/deskube-vpx-source`, under the same tag, and how to take its archive out.
-  It holds VPX at its tag's commit and every archive VPX's Linux build scripts download, theirs included: 37 archives, 811 MB.
+  It holds VPX at its tag's commit, every archive the scripts of VPX's Linux build download, and the repositories they clone by branch, with each commit.
   CI pushes it before the image.
 - `third-party/` holds those archives' license files, and `SOURCES` lists them.
 
 Without a GPU, Mesa draws on the CPU.
 `vpx/check.sh` runs it with no GPU, as an arbitrary UID in group 0:
 
+- no file capability in the image;
 - the panel and menus load, and labwc's menu starts VPX;
 - the wheel lists the example table;
 - the example table plays 40 s, no crash, drawn through Vulkan or OpenGL, not bgfx's no-op renderer.
