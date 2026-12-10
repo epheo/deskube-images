@@ -11,7 +11,8 @@ PREFS=/home/desk/.local/share/VPinballX/10.9
 EXAMPLE="/home/desk/Tables/Example Table/exampleTable.vpz"
 remove() { podman rm -f -t 0 "$NAME" > /dev/null 2>&1 || true; }
 trap remove EXIT
-fail() { echo "FAIL  $1"; podman exec "$NAME" sh -c "tail -n 30 $PREFS/vpinball.log; tail -n 20 /tmp/vpx.out" 2>&1 | sed 's/^/      /'; echo "RESULT: FAIL"; exit 1; }
+# VPX logs to its file and to its output: one is enough.
+fail() { echo "FAIL  $1"; podman exec "$NAME" tail -n 30 /tmp/vpx.out 2>&1 | sed 's/^/      /'; echo "RESULT: FAIL"; exit 1; }
 # What labwc's menu passes the apps it starts.
 # shellcheck disable=SC2016 # expanded in the container
 ENV='export XDG_RUNTIME_DIR=/tmp/run-$(id -u)
@@ -23,7 +24,8 @@ exec "$@" > /tmp/vpx.out 2>&1'
 up() {
   for _ in $(seq 1 "$2"); do
     podman exec "$NAME" grep -q -F 'Startup done' "$PREFS/vpinball.log" 2> /dev/null && return 0
-    podman exec "$NAME" pgrep -x VPinballX_BGFX > /dev/null || fail "$1: VPX exited"
+    # The launcher first, copying the example: VPX is its exec.
+    podman exec "$NAME" pgrep -f 'deskube-vpx|VPinballX_BGFX' > /dev/null || fail "$1: VPX exited"
     sleep 1
   done
   fail "$1: no 'Startup done' in VPX's log within $2 s"
