@@ -25,9 +25,9 @@ fetch() {
   [ -z "${SEEN[$url]:-}" ] || return 0
   SEEN[$url]=1
   file=$(sed 's|^https://[^/]*/||; s|/|_|g' <<< "$url")
-  curl -fsSL --retry 5 -o "archives/$file" "$url" \
-    && tar -tzf "archives/$file" > /dev/null \
-    || { echo "$url: not downloaded, or not a gzip tar" >&2; exit 1; }
+  if ! curl -fsSL --retry 5 -o "archives/$file" "$url" || ! tar -tzf "archives/$file" > /dev/null; then
+    echo "$url: not downloaded, or not a gzip tar" >&2; exit 1
+  fi
   echo "$(sha256sum < "archives/$file" | cut -d' ' -f1)  $file  $url" >> SOURCES
   tree=$TREES/${file%.tar.gz}
   mkdir -p "$tree" && tar -xzf "archives/$file" -C "$tree" --strip-components=1 --no-same-owner
