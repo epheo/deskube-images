@@ -1,0 +1,41 @@
+# Visual Pinball X on the desktop. The image holds no table but VPX's
+# own example: a person downloads theirs with Chromium, and VPX finds
+# them in ~/Downloads and ~/Tables. Tables and their ROMs belong to
+# their authors and makers, not to this image.
+# A GPU is recommended, not needed: without one Mesa draws on the CPU.
+ARG BASE=ghcr.io/epheo/deskube-desktop:main
+FROM ${BASE}
+USER 0
+# VPX's own build bundles SDL3, bgfx, FFmpeg and its plugins, PinMAME
+# among them; the base image has the rest it loads.
+# bsdtar opens the zip, rar and 7z archives tables come in.
+COPY pins /tmp/pins
+RUN grep -v '^#' /tmp/pins | while read -r sum url; do \
+      curl -fsSL -o /tmp/vpx.tar.gz "$url" \
+        && echo "$sum  /tmp/vpx.tar.gz" | sha256sum -c --quiet \
+        || { echo "$url: not downloaded, or its sha256 is not the one in vpx/pins" >&2; exit 1; }; \
+      tag=${url%/*}; tag=${tag##*/}; \
+      mkdir -p /opt/vpinball /usr/share/licenses/vpinball \
+        && tar -xzf /tmp/vpx.tar.gz -C /opt/vpinball --no-same-owner \
+        && cp /opt/vpinball/docs/license.txt /usr/share/licenses/vpinball/ \
+        && printf 'Visual Pinball X %s: the license and notices in license.txt.\nIts complete source, and the third-party code it bundles:\nhttps://github.com/vpinball/vpinball/tree/%s\n' \
+             "$tag" "$tag" > /usr/share/licenses/vpinball/SOURCE \
+        || exit 1; \
+    done \
+    && test -x /opt/vpinball/VPinballX_BGFX \
+    && rm -f /tmp/vpx.tar.gz /tmp/pins \
+    && dnf -y install bsdtar && dnf clean all
+
+# Apps start from two menus, the panel's and labwc's, which list the same
+# apps. sed's r adds nothing when its line is gone: grep stops the build.
+COPY menu/ /tmp/menu/
+RUN sed -i '/<object class="GtkMenu" id="menu">/r /tmp/menu/apps.xml' /etc/deskube/waybar/apps.xml \
+    && sed -i '/"menu-actions": {/r /tmp/menu/actions.jsonc' /etc/deskube/waybar/config.jsonc \
+    && sed -i '/<menu id="root-menu">/r /tmp/menu/menu.xml' /etc/deskube/labwc/menu.xml \
+    && grep -q 'id="vpx"' /etc/deskube/waybar/apps.xml \
+    && grep -q '"vpx": "deskube-vpx"' /etc/deskube/waybar/config.jsonc \
+    && grep -q 'command="deskube-vpx"' /etc/deskube/labwc/menu.xml \
+    && rm -rf /tmp/menu
+COPY rootfs/ /
+RUN chmod 0755 /usr/local/bin/deskube-vpx
+USER 1000
